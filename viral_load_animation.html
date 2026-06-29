@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Viral Load Deployment Animation</title>
+<style>
+  :root {
+    --bg-top: #0a0e1a;
+    --bg-bottom: #131a2e;
+    --accent: #5ad1ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: radial-gradient(circle at 50% 30%, var(--bg-bottom), var(--bg-top) 80%);
+    color: #e6edf7;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 14px;
+  }
+  h1 {
+    font-size: clamp(18px, 2.6vw, 28px);
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: 0.5px;
+  }
+  h1 span { color: var(--accent); }
+  canvas {
+    background: rgba(255, 255, 255, 0.015);
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), inset 0 0 60px rgba(90, 209, 255, 0.04);
+    max-width: 95vw;
+    max-height: 70vh;
+    touch-action: none;
+  }
+  .phase {
+    font-size: 15px;
+    min-height: 22px;
+    color: #9fb2cc;
+    letter-spacing: 0.4px;
+    transition: color 0.3s;
+  }
+  .phase b { color: var(--accent); font-weight: 600; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button {
+    background: rgba(90, 209, 255, 0.12);
+    color: var(--accent);
+    border: 1px solid rgba(90, 209, 255, 0.4);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+  }
+  button:hover { background: rgba(90, 209, 255, 0.22); }
+  button:active { transform: scale(0.96); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <h1>Viral Load <span>Deployment</span> into a Host Cell</h1>
+    <canvas id="scene" width="900" height="560"></canvas>
+    <div class="phase" id="phase">Initializing&hellip;</div>
+    <div class="controls">
+      <button id="replay">&#10227; Replay</button>
+      <button id="pause">&#10073;&#10073; Pause</button>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  const phaseEl = document.getElementById("phase");
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // Cell geometry (host cell on the right)
+  const cell = { x: W * 0.66, y: H * 0.5, r: 165 };
+  // Docking point on the cell membrane where the virus attaches
+  const dock = { x: cell.x - cell.r, y: cell.y };
+
+  // ----- Timeline phases (in milliseconds) -----
+  const PHASES = [
+    { name: "approach", t: 2600, label: "1. Virus drifts toward the host cell" },
+    { name: "dock",     t: 1600, label: "2. Spike proteins bind to membrane receptors" },
+    { name: "fuse",     t: 1400, label: "3. The viral envelope fuses with the membrane" },
+    { name: "inject",   t: 2600, label: "4. Viral load (genetic material) is deployed inside" },
+    { name: "release",  t: 3000, label: "5. Genome travels to the nucleus to replicate" },
+    { name: "hold",     t: 1600, label: "6. Infection established — hijacking the cell" },
+  ];
+  const TOTAL = PHASES.reduce((s, p) => s + p.t, 0);
+
+  let startTime = null;
+  let pausedAt = null;
+  let elapsed = 0;
+  let running = true;
+
+  // Genetic material strands released into the cell
+  let strands = [];
+  function makeStrands() {
+    strands = [];
+    for (let i = 0; i < 5; i++) {
+      strands.push({
+        angle: (Math.PI * 2 * i) / 5 + Math.random(),
+        speed: 0.4 + Math.random() * 0.5,
+        spread: 28 + Math.random() * 22,
+        phase: Math.random() * Math.PI * 2,
+        len: 60 + Math.random() * 40,
+        hue: 280 + Math.random() * 60,
+      });
+    }
+  }
+  makeStrands();
+
+  // Floating organelles / cytoplasm specks inside the cell
+  const specks = [];
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.random() * (cell.r - 30);
+    specks.push({
+      ox: Math.cos(a) * rr,
+      oy: Math.sin(a) * rr,
+      r: 2 + Math.random() * 5,
+      drift: Math.random() * Math.PI * 2,
+      ds: 0.0006 + Math.random() * 0.0014,
+    });
+  }
+
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  // Figure out current phase + local progress
+  function getState(ms) {
+    let acc = 0;
+    for (let i = 0; i < PHASES.length; i++) {
+      if (ms < acc + PHASES[i].t) {
+        return { index: i, name: PHASES[i].name, local: (ms - acc) / PHASES[i].t, label: PHASES[i].label };
+      }
+      acc += PHASES[i].t;
+    }
+    const last = PHASES[PHASES.length - 1];
+    return { index: PHASES.length - 1, name: last.name, local: 1, label: last.label };
+  }
+
+  // ----- Drawing helpers -----
+  function drawCell(t) {
+    ctx.save();
+    // Soft glow
+    const glow = ctx.createRadialGradient(cell.x, cell.y, cell.r * 0.4, cell.x, cell.y, cell.r * 1.35);
+    glow.addColorStop(0, "rgba(90, 209, 255, 0.10)");
+    glow.addColorStop(1, "rgba(90, 209, 255, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cell.x, cell.y, cell.r * 1.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cytoplasm body
+    const body = ctx.createRadialGradient(cell.x - 40, cell.y - 40, 20, cell.x, cell.y, cell.r);
+    body.addColorStop(0, "rgba(120, 200, 255, 0.22)");
+    body.addColorStop(0.7, "rgba(70, 130, 200, 0.16)");
+    body.addColorStop(1, "rgba(40, 80, 150, 0.10)");
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(cell.x, cell.y, cell.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wavy membrane
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(150, 220, 255, 0.85)";
+    ctx.beginPath();
+    const segs = 90;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const wobble = Math.sin(a * 7 + t * 1.6) * 3 + Math.cos(a * 4 - t) * 2;
+      const rr = cell.r + wobble;
+      const x = cell.x + Math.cos(a) * rr;
+      const y = cell.y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    // Floating specks (organelles)
+    for (const s of specks) {
+      s.drift += s.ds;
+      const dx = Math.cos(s.drift) * 6;
+      const dy = Math.sin(s.drift * 1.3) * 6;
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(180, 225, 255, 0.35)";
+      ctx.arc(cell.x + s.ox + dx, cell.y + s.oy + dy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawNucleus(t, hot) {
+    ctx.save();
+    const nx = cell.x + 35, ny = cell.y - 10, nr = 56;
+    const grad = ctx.createRadialGradient(nx - 12, ny - 12, 8, nx, ny, nr);
+    if (hot > 0) {
+      grad.addColorStop(0, `rgba(255, ${180 - hot * 120}, ${230 - hot * 120}, 0.95)`);
+      grad.addColorStop(1, `rgba(150, 60, 180, ${0.45 + hot * 0.3})`);
+    } else {
+      grad.addColorStop(0, "rgba(190, 150, 220, 0.85)");
+      grad.addColorStop(1, "rgba(110, 70, 160, 0.45)");
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(nx, ny, nr + Math.sin(t * 2) * (hot * 2), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(220, 190, 255, 0.6)";
+    ctx.stroke();
+    ctx.restore();
+    return { x: nx, y: ny, r: nr };
+  }
+
+  // Draw the virus particle at a given position with a fusion/opening factor
+  function drawVirus(x, y, scale, open, t, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+
+    const r = 34;
+    // Spike proteins around the capsid
+    ctx.strokeStyle = "rgba(255, 150, 90, 0.95)";
+    ctx.lineWidth = 3;
+    const spikes = 16;
+    for (let i = 0; i < spikes; i++) {
+      const a = (i / spikes) * Math.PI * 2 + t * 0.3;
+      const inner = r + 2;
+      const outer = r + 13 + Math.sin(t * 3 + i) * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      const tx = Math.cos(a) * outer, ty = Math.sin(a) * outer;
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      // spike knob
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(255, 190, 120, 0.95)";
+      ctx.arc(tx, ty, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Envelope (outer shell) — splits open as `open` grows
+    const split = open * 14;
+    const shell = ctx.createRadialGradient(-8, -8, 4, 0, 0, r);
+    shell.addColorStop(0, "rgba(255, 130, 70, 0.95)");
+    shell.addColorStop(1, "rgba(200, 70, 40, 0.9)");
+    ctx.fillStyle = shell;
+    // upper half
+    ctx.beginPath();
+    ctx.arc(0, -split, r, Math.PI, 0);
+    ctx.fill();
+    // lower half
+    ctx.beginPath();
+    ctx.arc(0, split, r, 0, Math.PI);
+    ctx.fill();
+
+    // Genetic payload inside the capsid (coiled strand), fades as it deploys
+    ctx.globalAlpha = alpha * (1 - open);
+    ctx.strokeStyle = "rgba(180, 120, 255, 0.95)";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const p = i / 40;
+      const ang = p * Math.PI * 6 + t * 2;
+      const rad = (1 - p) * (r - 8);
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad * 0.6;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Draw a wavy genetic strand from a point, deploying into the cell
+  function drawStrand(s, originX, originY, progress, t) {
+    const dist = progress * (s.spread + 90);
+    const baseX = originX + Math.cos(s.angle) * dist;
+    const baseY = originY + Math.sin(s.angle) * dist;
+    ctx.save();
+    ctx.strokeStyle = `hsla(${s.hue}, 90%, 70%, ${0.85 * clamp(progress * 2, 0, 1)})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    const segs = 22;
+    for (let i = 0; i <= segs; i++) {
+      const p = i / segs;
+      const along = p * s.len;
+      const perp = Math.sin(p * Math.PI * 4 + t * s.speed * 4 + s.phase) * 7 * (1 - p * 0.3);
+      const dirX = Math.cos(s.angle), dirY = Math.sin(s.angle);
+      const nx = -dirY, ny = dirX;
+      const x = baseX + dirX * along + nx * perp;
+      const y = baseY + dirY * along + ny * perp;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    // Glowing head
+    ctx.beginPath();
+    ctx.fillStyle = `hsla(${s.hue}, 95%, 80%, ${clamp(progress * 2, 0, 1)})`;
+    ctx.arc(baseX, baseY, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return { x: baseX, y: baseY };
+  }
+
+  function setPhaseText(state) {
+    phaseEl.innerHTML = "<b>" + state.label + "</b>";
+  }
+
+  function render(now) {
+    if (running) {
+      if (startTime === null) startTime = now;
+      elapsed = now - startTime;
+    }
+    const ms = clamp(elapsed, 0, TOTAL - 1);
+    const state = getState(ms);
+    const t = now / 1000;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Background drifting particles (extracellular fluid)
+    drawCell(t);
+    const infectionHeat = state.name === "release" ? state.local : (state.index > 4 ? 1 : 0);
+    const nucleus = drawNucleus(t, clamp(infectionHeat, 0, 1));
+
+    // ---- Virus position based on phase ----
+    let vx, vy, vscale = 1, vopen = 0, valpha = 1;
+    const startX = -60, startY = H * 0.28;
+
+    if (state.name === "approach") {
+      const e = easeInOut(state.local);
+      vx = startX + (dock.x - startX) * e;
+      vy = startY + (dock.y - startY) * e;
+    } else if (state.name === "dock") {
+      vx = dock.x; vy = dock.y;
+      // little nudge as it locks on
+      vx += Math.sin(state.local * Math.PI * 3) * 2 * (1 - state.local);
+    } else if (state.name === "fuse") {
+      const e = easeInOut(state.local);
+      vx = dock.x + 22 * e; // pushes into membrane
+      vy = dock.y;
+      vopen = e * 0.5;
+      vscale = 1 - e * 0.05;
+    } else if (state.name === "inject") {
+      vx = dock.x + 22; vy = dock.y;
+      vopen = 0.5 + state.local * 0.5;
+      vscale = 1 - 0.05 - state.local * 0.15;
+      valpha = 1 - state.local * 0.85;
+    } else {
+      // release / hold — virus shell mostly gone
+      vx = dock.x + 22; vy = dock.y;
+      vopen = 1; valpha = 0.12 * (1 - (state.name === "hold" ? state.local : 0));
+    }
+
+    // ---- Genetic strands deployment ----
+    if (state.name === "inject" || state.name === "release" || state.name === "hold") {
+      let prog;
+      if (state.name === "inject") prog = state.local * 0.55;
+      else if (state.name === "release") prog = 0.55 + state.local * 0.45;
+      else prog = 1;
+
+      const originX = dock.x + 40, originY = dock.y;
+      for (const s of strands) {
+        const head = drawStrand(s, originX, originY, prog, t);
+        // During release, draw a faint trail pulling toward the nucleus
+        if (state.name === "release" || state.name === "hold") {
+          ctx.save();
+          ctx.strokeStyle = "rgba(200, 150, 255, 0.18)";
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 6]);
+          ctx.beginPath();
+          ctx.moveTo(head.x, head.y);
+          ctx.lineTo(nucleus.x, nucleus.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Draw virus (skip if fully faded)
+    if (valpha > 0.02) drawVirus(vx, vy, vscale, vopen, t, valpha);
+
+    // Membrane ripple at the docking site during fuse/inject
+    if (state.name === "fuse" || state.name === "inject") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 180, 120, 0.5)";
+      ctx.lineWidth = 2;
+      const pulse = (state.name === "fuse" ? state.local : 1) % 1;
+      ctx.globalAlpha = 0.6 * (1 - pulse);
+      ctx.beginPath();
+      ctx.arc(dock.x, dock.y, 20 + pulse * 40, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    setPhaseText(state);
+
+    // Loop end
+    if (running && elapsed >= TOTAL) {
+      // freeze on the final frame
+      running = false;
+    }
+    requestAnimationFrame(render);
+  }
+
+  // ----- Controls -----
+  document.getElementById("replay").addEventListener("click", function () {
+    startTime = null;
+    elapsed = 0;
+    running = true;
+    makeStrands();
+    document.getElementById("pause").innerHTML = "▍▍ Pause";
+  });
+
+  const pauseBtn = document.getElementById("pause");
+  pauseBtn.addEventListener("click", function () {
+    if (running) {
+      running = false;
+      pausedAt = elapsed;
+      pauseBtn.innerHTML = "▶ Resume";
+    } else if (elapsed < TOTAL) {
+      // resume: shift startTime so elapsed continues smoothly
+      startTime = performance.now() - pausedAt;
+      running = true;
+      pauseBtn.innerHTML = "▍▍ Pause";
+    }
+  });
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
