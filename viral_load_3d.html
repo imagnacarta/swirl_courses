@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Viral Load Deployment — 3D (Three.js / React Three Fiber)</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #060912; overflow: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #e6edf7; }
+  #root { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  .ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .title {
+    position: absolute; top: 22px; left: 0; right: 0; text-align: center;
+    font-size: clamp(16px, 2.4vw, 26px); font-weight: 600; letter-spacing: 0.5px;
+    text-shadow: 0 2px 20px rgba(0,0,0,0.7);
+  }
+  .title span { color: #5ad1ff; }
+  .caption {
+    position: absolute; bottom: 96px; left: 0; right: 0; text-align: center;
+    font-size: clamp(14px, 1.8vw, 18px); color: #aec6e6; min-height: 24px;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.8); transition: opacity 0.4s; padding: 0 16px;
+  }
+  .caption b { color: #5ad1ff; font-weight: 600; }
+  .hint {
+    position: absolute; bottom: 64px; left: 0; right: 0; text-align: center;
+    font-size: 12px; color: #6b81a0; letter-spacing: 0.4px;
+  }
+  .controls {
+    position: absolute; bottom: 22px; left: 0; right: 0;
+    display: flex; gap: 10px; justify-content: center; pointer-events: auto;
+  }
+  button {
+    pointer-events: auto;
+    background: rgba(90, 209, 255, 0.12); color: #5ad1ff;
+    border: 1px solid rgba(90, 209, 255, 0.4); padding: 9px 20px;
+    border-radius: 999px; font-size: 14px; cursor: pointer;
+    transition: background 0.2s, transform 0.1s; backdrop-filter: blur(6px);
+  }
+  button:hover { background: rgba(90, 209, 255, 0.22); }
+  button:active { transform: scale(0.96); }
+
+  .loader {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px; z-index: 20; background: #060912;
+    transition: opacity 0.6s; font-size: 15px; color: #8fa6c4;
+  }
+  .loader.hidden { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 38px; height: 38px; border-radius: 50%;
+    border: 3px solid rgba(90,209,255,0.2); border-top-color: #5ad1ff;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .err { max-width: 520px; text-align: center; color: #ff9a9a; line-height: 1.5; padding: 0 20px; }
+</style>
+
+<!-- Map bare module specifiers to CDN ESM builds, sharing a single copy of
+     react / react-dom / three across fiber, drei and postprocessing. -->
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.2.0",
+    "react-dom": "https://esm.sh/react-dom@18.2.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+    "react/jsx-runtime": "https://esm.sh/react@18.2.0/jsx-runtime",
+    "three": "https://esm.sh/three@0.161.0",
+    "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.16.8?external=react,react-dom,three",
+    "@react-three/drei": "https://esm.sh/@react-three/drei@9.114.0?external=react,react-dom,three,@react-three/fiber",
+    "@react-three/postprocessing": "https://esm.sh/@react-three/postprocessing@2.16.3?external=react,three,@react-three/fiber,postprocessing",
+    "postprocessing": "https://esm.sh/postprocessing@6.36.3?external=three"
+  }
+}
+</script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <div class="ui">
+    <div class="title">Viral Load <span>Deployment</span> into a Host Cell</div>
+    <div class="caption" id="caption">Loading 3D scene&hellip;</div>
+    <div class="hint">Drag to orbit &middot; scroll to zoom</div>
+    <div class="controls">
+      <button id="replay">&#10227; Replay</button>
+      <button id="pause">&#10073;&#10073; Pause</button>
+    </div>
+  </div>
+
+  <div class="loader" id="loader">
+    <div class="spinner"></div>
+    <div>Loading Three.js / React Three Fiber&hellip;</div>
+  </div>
+
+  <script type="text/babel" data-type="module" data-presets="react">
+  import React, { useRef, useMemo, useEffect } from "react";
+  import { createRoot } from "react-dom/client";
+  import { Canvas, useFrame } from "@react-three/fiber";
+  import { OrbitControls } from "@react-three/drei";
+  import { EffectComposer, Bloom } from "@react-three/postprocessing";
+  import * as THREE from "three";
+
+  // ---------- Timeline ----------
+  const PHASES = [
+    { name: "approach", t: 3.0,  label: "1. Virus drifts toward the host cell" },
+    { name: "dock",     t: 1.6,  label: "2. Spike proteins bind to membrane receptors" },
+    { name: "fuse",     t: 1.6,  label: "3. The viral envelope fuses with the membrane" },
+    { name: "inject",   t: 2.6,  label: "4. Viral load (genetic material) is deployed inside" },
+    { name: "release",  t: 3.2,  label: "5. The genome migrates toward the nucleus" },
+    { name: "hold",     t: 2.4,  label: "6. Infection established — the cell is hijacked" },
+  ];
+  const TOTAL = PHASES.reduce((s, p) => s + p.t, 0);
+  function phaseAt(e) {
+    let acc = 0;
+    for (let i = 0; i < PHASES.length; i++) {
+      if (e < acc + PHASES[i].t) return { name: PHASES[i].name, local: (e - acc) / PHASES[i].t, index: i, label: PHASES[i].label };
+      acc += PHASES[i].t;
+    }
+    const p = PHASES[PHASES.length - 1];
+    return { name: p.name, local: 1, index: PHASES.length - 1, label: p.label };
+  }
+  const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+  const CELL_R = 4.0;
+  const NUCLEUS = new THREE.Vector3(0.6, 0.2, 0.0);
+
+  // Shared mutable clock, driven by the control buttons below.
+  const clock = { elapsed: 0, playing: true };
+
+  // ---------- Fresnel material for the glowing membrane rim ----------
+  function useFresnelMaterial(color, power) {
+    return useMemo(() => new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uPower: { value: power } },
+      vertexShader: `
+        varying vec3 vN; varying vec3 vView;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vN = normalize(mat3(modelMatrix) * normal);
+          vView = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform float uPower;
+        varying vec3 vN; varying vec3 vView;
+        void main() {
+          float f = pow(1.0 - clamp(dot(normalize(vN), normalize(vView)), 0.0, 1.0), uPower);
+          gl_FragColor = vec4(uColor * f, f);
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide, depthWrite: false,
+    }), [color, power]);
+  }
+
+  // ---------- Genome tube geometries (grow toward the nucleus) ----------
+  function makeGenomeGeos() {
+    const geos = [];
+    const start = new THREE.Vector3(-CELL_R + 0.4, 0, 0);
+    for (let i = 0; i < 4; i++) {
+      const end = NUCLEUS.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4));
+      const pts = [];
+      for (let j = 0; j <= 7; j++) {
+        const t = j / 7;
+        const p = start.clone().lerp(end, t);
+        p.x += Math.sin(t * Math.PI * 3 + i) * 0.45;
+        p.y += Math.cos(t * Math.PI * 4 + i * 1.3) * 0.55;
+        p.z += Math.sin(t * Math.PI * 2 + i * 1.7) * 0.55;
+        pts.push(p);
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      geos.push(new THREE.TubeGeometry(curve, 90, 0.05, 8, false));
+    }
+    return geos;
+  }
+
+  // ---------- Spike layout on the capsid (fibonacci sphere) ----------
+  function makeSpikes(n, radius) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const out = [];
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i / (n - 1)) * 2;
+      const r = Math.sqrt(1 - y * y);
+      const theta = golden * i;
+      const dir = new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r);
+      const pos = dir.clone().multiplyScalar(radius);
+      const quat = new THREE.Quaternion().setFromUnitVectors(up, dir);
+      out.push({ pos: pos.toArray(), quat: quat.toArray() });
+    }
+    return out;
+  }
+
+  // ---------- Organelles drifting in the cytoplasm ----------
+  function makeOrganelles(n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1);
+      const rr = 0.8 + Math.random() * (CELL_R - 1.4);
+      out.push({
+        pos: [rr * Math.sin(b) * Math.cos(a), rr * Math.sin(b) * Math.sin(a) * 0.7, rr * Math.cos(b)],
+        s: 0.06 + Math.random() * 0.16, ph: Math.random() * Math.PI * 2,
+      });
+    }
+    return out;
+  }
+
+  function Experience({ onPhase }) {
+    const virusRef = useRef();
+    const capTopRef = useRef();
+    const capBotRef = useRef();
+    const coilRef = useRef();
+    const spikesRef = useRef();
+    const nucleusRef = useRef();
+    const organellesRef = useRef();
+    const genomeRefs = useRef([]);
+    const lastIndex = useRef(-1);
+
+    const membraneRim = useFresnelMaterial("#5ad1ff", 2.6);
+    const capsidMat = useMemo(() => new THREE.MeshStandardMaterial({
+      color: "#ff7a3c", emissive: "#ff4d1f", emissiveIntensity: 1.1,
+      roughness: 0.45, metalness: 0.1, transparent: true,
+    }), []);
+    const spikeMat = useMemo(() => new THREE.MeshStandardMaterial({
+      color: "#ffb46e", emissive: "#ff7a2a", emissiveIntensity: 1.3, transparent: true,
+    }), []);
+    const coilMat = useMemo(() => new THREE.MeshStandardMaterial({
+      color: "#c89cff", emissive: "#7a30ff", emissiveIntensity: 2.2, transparent: true,
+    }), []);
+
+    const spikes = useMemo(() => makeSpikes(42, 0.55), []);
+    const organelles = useMemo(() => makeOrganelles(26), []);
+    const genomeGeos = useMemo(() => makeGenomeGeos(), []);
+    const hemiTop = useMemo(() => new THREE.SphereGeometry(0.55, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), []);
+    const hemiBot = useMemo(() => new THREE.SphereGeometry(0.55, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), []);
+    const coilGeo = useMemo(() => {
+      const pts = [];
+      for (let i = 0; i <= 60; i++) {
+        const t = i / 60, ang = t * Math.PI * 6;
+        const rad = (1 - t) * 0.34 + 0.04;
+        pts.push(new THREE.Vector3(Math.cos(ang) * rad, (t - 0.5) * 0.7, Math.sin(ang) * rad));
+      }
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.03, 6, false);
+    }, []);
+
+    useFrame((state, delta) => {
+      const time = state.clock.elapsedTime;
+      if (clock.playing) clock.elapsed += delta;
+      const e = clock.elapsed % TOTAL;
+      const ph = phaseAt(e);
+
+      if (ph.index !== lastIndex.current) { lastIndex.current = ph.index; onPhase(ph.label); }
+
+      // --- Virus transform along the infection path ---
+      const start = new THREE.Vector3(-12, 4.5, 6);
+      const outer = new THREE.Vector3(-(CELL_R + 0.6), 0, 0);
+      const inner = new THREE.Vector3(-(CELL_R - 0.4), 0, 0);
+      let pos, open = 0, fade = 1, scale = 1;
+
+      if (ph.name === "approach") {
+        pos = start.clone().lerp(outer, easeInOut(ph.local));
+      } else if (ph.name === "dock") {
+        pos = outer.clone(); pos.x += Math.sin(ph.local * Math.PI * 5) * 0.06 * (1 - ph.local);
+      } else if (ph.name === "fuse") {
+        const t = easeInOut(ph.local);
+        pos = outer.clone().lerp(inner, t); open = t * 0.5;
+      } else if (ph.name === "inject") {
+        pos = inner.clone(); open = 0.5 + ph.local * 0.5;
+        fade = 1 - ph.local * 0.92; scale = 1 - ph.local * 0.25;
+      } else {
+        pos = inner.clone(); open = 1;
+        fade = ph.name === "hold" ? 0.08 * (1 - ph.local) : 0.08;
+      }
+
+      if (virusRef.current) {
+        virusRef.current.position.copy(pos);
+        virusRef.current.scale.setScalar(scale);
+        virusRef.current.rotation.y += delta * 0.4;
+      }
+      if (capTopRef.current) capTopRef.current.position.y = open * 0.7;
+      if (capBotRef.current) capBotRef.current.position.y = -open * 0.7;
+      capsidMat.opacity = fade;
+      spikeMat.opacity = fade;
+      coilMat.opacity = fade * (1 - open);
+
+      // --- Genome deployment (grow tubes toward the nucleus) ---
+      let p = 0;
+      if (ph.name === "inject") p = ph.local * 0.5;
+      else if (ph.name === "release") p = 0.5 + ph.local * 0.5;
+      else if (ph.name === "hold") p = 1;
+      genomeRefs.current.forEach((m, i) => {
+        if (!m) return;
+        const cnt = genomeGeos[i].index.count;
+        m.geometry.setDrawRange(0, Math.floor(cnt * p));
+        m.visible = p > 0.001;
+      });
+
+      // --- Nucleus reacts to infection ---
+      const heat = ph.name === "release" ? ph.local : (ph.name === "hold" ? 1 : 0);
+      if (nucleusRef.current) {
+        nucleusRef.current.material.emissiveIntensity = 0.8 + heat * 3.2;
+        const s = 1 + Math.sin(time * 4) * 0.04 * heat;
+        nucleusRef.current.scale.setScalar(s);
+      }
+      if (organellesRef.current) organellesRef.current.rotation.y = time * 0.08;
+    });
+
+    return (
+      <group>
+        {/* Cell membrane: translucent core + additive fresnel rim */}
+        <mesh>
+          <sphereGeometry args={[CELL_R, 64, 48]} />
+          <meshStandardMaterial color="#3da7ff" transparent opacity={0.06}
+            roughness={0.2} metalness={0} side={THREE.DoubleSide} depthWrite={false} />
+        </mesh>
+        <mesh material={membraneRim}>
+          <sphereGeometry args={[CELL_R * 1.01, 64, 48]} />
+        </mesh>
+
+        {/* Nucleus */}
+        <mesh ref={nucleusRef} position={NUCLEUS.toArray()}>
+          <sphereGeometry args={[1.05, 48, 32]} />
+          <meshStandardMaterial color="#c79be6" emissive="#7a3cc8" emissiveIntensity={1} roughness={0.5} />
+        </mesh>
+
+        {/* Organelles */}
+        <group ref={organellesRef}>
+          {organelles.map((o, i) => (
+            <mesh key={i} position={o.pos}>
+              <sphereGeometry args={[o.s, 12, 12]} />
+              <meshStandardMaterial color="#bfe4ff" emissive="#3a6da0" emissiveIntensity={0.4} transparent opacity={0.55} />
+            </mesh>
+          ))}
+        </group>
+
+        {/* Genome strands deployed into the cytoplasm */}
+        {genomeGeos.map((g, i) => (
+          <mesh key={i} geometry={g} material={coilMat.clone()} visible={false}
+            ref={(el) => (genomeRefs.current[i] = el)} />
+        ))}
+
+        {/* Virus particle */}
+        <group ref={virusRef} position={[-12, 4.5, 6]}>
+          <group ref={spikesRef}>
+            {spikes.map((s, i) => (
+              <group key={i} position={s.pos} quaternion={s.quat}>
+                <mesh position={[0, 0.13, 0]} material={spikeMat}>
+                  <cylinderGeometry args={[0.012, 0.03, 0.22, 6]} />
+                </mesh>
+                <mesh position={[0, 0.27, 0]} material={spikeMat}>
+                  <sphereGeometry args={[0.055, 10, 10]} />
+                </mesh>
+              </group>
+            ))}
+          </group>
+          <mesh ref={capTopRef} geometry={hemiTop} material={capsidMat} />
+          <mesh ref={capBotRef} geometry={hemiBot} material={capsidMat} />
+          <mesh ref={coilRef} geometry={coilGeo} material={coilMat} />
+        </group>
+      </group>
+    );
+  }
+
+  function Particles() {
+    // Faint extracellular specks for depth.
+    const ref = useRef();
+    const geo = useMemo(() => {
+      const g = new THREE.BufferGeometry();
+      const n = 280, arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1);
+        const r = 7 + Math.random() * 9;
+        arr[i * 3] = r * Math.sin(b) * Math.cos(a);
+        arr[i * 3 + 1] = r * Math.sin(b) * Math.sin(a);
+        arr[i * 3 + 2] = r * Math.cos(b);
+      }
+      g.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+      return g;
+    }, []);
+    useFrame((s) => { if (ref.current) ref.current.rotation.y = s.clock.elapsedTime * 0.02; });
+    return (
+      <points ref={ref} geometry={geo}>
+        <pointsMaterial color="#5ad1ff" size={0.06} transparent opacity={0.5} sizeAttenuation />
+      </points>
+    );
+  }
+
+  function App() {
+    const setCaption = (txt) => {
+      const el = document.getElementById("caption");
+      if (el) el.innerHTML = "<b>" + txt + "</b>";
+    };
+    useEffect(() => {
+      const loader = document.getElementById("loader");
+      if (loader) setTimeout(() => loader.classList.add("hidden"), 400);
+    }, []);
+
+    return (
+      <Canvas camera={{ position: [0, 2.5, 13], fov: 45 }} dpr={[1, 2]} gl={{ antialias: true }}>
+        <color attach="background" args={["#060912"]} />
+        <fog attach="fog" args={["#060912", 14, 30]} />
+        <ambientLight intensity={0.35} />
+        <directionalLight position={[6, 8, 5]} intensity={1.1} />
+        <pointLight position={[-8, 2, 4]} intensity={40} color="#5ad1ff" distance={30} />
+        <pointLight position={[6, -4, -6]} intensity={30} color="#ff7a3c" distance={30} />
+
+        <Particles />
+        <Experience onPhase={setCaption} />
+
+        <OrbitControls enablePan={false} autoRotate autoRotateSpeed={0.5}
+          minDistance={7} maxDistance={22} enableDamping dampingFactor={0.06} />
+
+        <EffectComposer>
+          <Bloom intensity={1.25} luminanceThreshold={0.2} luminanceSmoothing={0.4} mipmapBlur radius={0.7} />
+        </EffectComposer>
+      </Canvas>
+    );
+  }
+
+  createRoot(document.getElementById("root")).render(<App />);
+
+  // ---------- Controls ----------
+  const pauseBtn = document.getElementById("pause");
+  document.getElementById("replay").addEventListener("click", () => {
+    clock.elapsed = 0; clock.playing = true;
+    pauseBtn.innerHTML = "❙❙ Pause";
+  });
+  pauseBtn.addEventListener("click", () => {
+    clock.playing = !clock.playing;
+    pauseBtn.innerHTML = clock.playing ? "❙❙ Pause" : "▶ Resume";
+  });
+  </script>
+
+  <!-- In-browser JSX compiler (loaded last so the importmap is already parsed) -->
+  <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+  <script>
+    // Surface fatal load errors (e.g. offline) in the loader overlay.
+    window.addEventListener("error", (ev) => {
+      const l = document.getElementById("loader");
+      if (l && !l.classList.contains("hidden")) {
+        l.innerHTML = '<div class="err">Could not load the 3D libraries.<br>' +
+          'This page needs an internet connection the first time it runs ' +
+          '(React, Three.js, R3F and postprocessing are fetched from a CDN).<br><br>' +
+          '<small>' + (ev.message || "") + '</small></div>';
+      }
+    });
+  </script>
+</body>
+</html>
