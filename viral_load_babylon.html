@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Viral Load Deployment — Babylon.js + GLSL Shaders</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05080f; overflow: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #e6edf7; }
+  #renderCanvas { position: fixed; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; }
+
+  .ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .title { position: absolute; top: 22px; left: 0; right: 0; text-align: center;
+    font-size: clamp(16px, 2.4vw, 26px); font-weight: 600; letter-spacing: 0.5px;
+    text-shadow: 0 2px 20px rgba(0,0,0,0.7); }
+  .title span { color: #5ad1ff; }
+  .caption { position: absolute; bottom: 96px; left: 0; right: 0; text-align: center;
+    font-size: clamp(14px, 1.8vw, 18px); color: #aec6e6; min-height: 24px;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.8); padding: 0 16px; }
+  .caption b { color: #5ad1ff; font-weight: 600; }
+  .hint { position: absolute; bottom: 64px; left: 0; right: 0; text-align: center;
+    font-size: 12px; color: #6b81a0; letter-spacing: 0.4px; }
+  .controls { position: absolute; bottom: 22px; left: 0; right: 0;
+    display: flex; gap: 10px; justify-content: center; pointer-events: auto; }
+  button { pointer-events: auto; background: rgba(90,209,255,0.12); color: #5ad1ff;
+    border: 1px solid rgba(90,209,255,0.4); padding: 9px 20px; border-radius: 999px;
+    font-size: 14px; cursor: pointer; transition: background 0.2s, transform 0.1s; backdrop-filter: blur(6px); }
+  button:hover { background: rgba(90,209,255,0.22); }
+  button:active { transform: scale(0.96); }
+
+  .loader { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px; z-index: 20; background: #05080f; transition: opacity 0.6s;
+    font-size: 15px; color: #8fa6c4; }
+  .loader.hidden { opacity: 0; pointer-events: none; }
+  .spinner { width: 38px; height: 38px; border-radius: 50%;
+    border: 3px solid rgba(90,209,255,0.2); border-top-color: #5ad1ff; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .err { max-width: 520px; text-align: center; color: #ff9a9a; line-height: 1.5; padding: 0 20px; }
+</style>
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+
+  <div class="ui">
+    <div class="title">Viral Load <span>Deployment</span> into a Host Cell</div>
+    <div class="caption" id="caption">Loading shaders&hellip;</div>
+    <div class="hint">Drag to orbit &middot; scroll to zoom</div>
+    <div class="controls">
+      <button id="replay">&#10227; Replay</button>
+      <button id="pause">&#10073;&#10073; Pause</button>
+    </div>
+  </div>
+
+  <div class="loader" id="loader">
+    <div class="spinner"></div>
+    <div>Loading Babylon.js engine&hellip;</div>
+  </div>
+
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script>
+  "use strict";
+  window.addEventListener("error", (ev) => {
+    const l = document.getElementById("loader");
+    if (l && !l.classList.contains("hidden")) {
+      l.innerHTML = '<div class="err">Could not load Babylon.js.<br>' +
+        'This page needs an internet connection the first time it runs ' +
+        '(the engine is fetched from cdn.babylonjs.com).<br><br><small>' +
+        (ev.message || "") + '</small></div>';
+    }
+  });
+
+  window.addEventListener("DOMContentLoaded", () => {
+    if (typeof BABYLON === "undefined") return;
+
+    const canvas = document.getElementById("renderCanvas");
+    const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+    const scene = new BABYLON.Scene(engine);
+    scene.clearColor = new BABYLON.Color4(0.02, 0.03, 0.06, 1.0);
+
+    // ---------------- Camera & lights ----------------
+    const camera = new BABYLON.ArcRotateCamera("cam", -Math.PI / 2.4, Math.PI / 2.1, 16,
+      new BABYLON.Vector3(0, 0, 0), scene);
+    camera.attachControl(canvas, true);
+    camera.lowerRadiusLimit = 8;
+    camera.upperRadiusLimit = 28;
+    camera.wheelPrecision = 25;
+    camera.useAutoRotationBehavior = true;
+    camera.autoRotationBehavior.idleRotationSpeed = 0.18;
+    camera.autoRotationBehavior.idleRotationWaitTime = 1500;
+
+    const hemi = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(0, 1, 0), scene);
+    hemi.intensity = 0.55;
+    hemi.groundColor = new BABYLON.Color3(0.1, 0.15, 0.25);
+    const key = new BABYLON.PointLight("key", new BABYLON.Vector3(-8, 4, 6), scene);
+    key.intensity = 0.8; key.diffuse = new BABYLON.Color3(0.7, 0.85, 1.0);
+    const warm = new BABYLON.PointLight("warm", new BABYLON.Vector3(6, -3, -5), scene);
+    warm.intensity = 0.5; warm.diffuse = new BABYLON.Color3(1.0, 0.5, 0.25);
+
+    // ---------------- Shared GLSL noise ----------------
+    const NOISE = `
+      vec3 mod289(vec3 x){return x - floor(x*(1.0/289.0))*289.0;}
+      vec4 mod289(vec4 x){return x - floor(x*(1.0/289.0))*289.0;}
+      vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+      vec4 taylorInvSqrt(vec4 r){return 1.79284291400159 - 0.85373472095314 * r;}
+      float snoise(vec3 v){
+        const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+        const vec4 D = vec4(0.0,0.5,1.0,2.0);
+        vec3 i  = floor(v + dot(v, C.yyy));
+        vec3 x0 = v - i + dot(i, C.xxx);
+        vec3 g = step(x0.yzx, x0.xyz);
+        vec3 l = 1.0 - g;
+        vec3 i1 = min(g.xyz, l.zxy);
+        vec3 i2 = max(g.xyz, l.zxy);
+        vec3 x1 = x0 - i1 + C.xxx;
+        vec3 x2 = x0 - i2 + C.yyy;
+        vec3 x3 = x0 - D.yyy;
+        i = mod289(i);
+        vec4 p = permute( permute( permute(
+                   i.z + vec4(0.0, i1.z, i2.z, 1.0))
+                 + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                 + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+        float n_ = 0.142857142857;
+        vec3 ns = n_ * D.wyz - D.xzx;
+        vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+        vec4 x_ = floor(j * ns.z);
+        vec4 y_ = floor(j - 7.0 * x_);
+        vec4 x = x_ * ns.x + ns.yyyy;
+        vec4 y = y_ * ns.x + ns.yyyy;
+        vec4 h = 1.0 - abs(x) - abs(y);
+        vec4 b0 = vec4(x.xy, y.xy);
+        vec4 b1 = vec4(x.zw, y.zw);
+        vec4 s0 = floor(b0)*2.0 + 1.0;
+        vec4 s1 = floor(b1)*2.0 + 1.0;
+        vec4 sh = -step(h, vec4(0.0));
+        vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+        vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+        vec3 p0 = vec3(a0.xy,h.x);
+        vec3 p1 = vec3(a0.zw,h.y);
+        vec3 p2 = vec3(a1.xy,h.z);
+        vec3 p3 = vec3(a1.zw,h.w);
+        vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+        p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+        vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+        m = m * m;
+        return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+      }
+      float fbm(vec3 p){ float f=0.0; float a=0.5; for(int k=0;k<4;k++){ f += a*snoise(p); p*=2.0; a*=0.5; } return f; }
+    `;
+
+    const S = BABYLON.Effect.ShadersStore;
+
+    // ---- Membrane: vertex displacement + fresnel rim ----
+    S["membraneVertexShader"] = `
+      precision highp float;
+      attribute vec3 position; attribute vec3 normal; attribute vec2 uv;
+      uniform mat4 world; uniform mat4 worldViewProjection; uniform float uTime;
+      varying vec3 vNormalW; varying vec3 vPosW; varying float vN;
+      ${NOISE}
+      void main(){
+        float n = fbm(normal*1.8 + vec3(0.0, uTime*0.25, 0.0));
+        vN = n;
+        vec3 disp = position + normal * n * 0.18;
+        vec4 wp = world * vec4(disp, 1.0);
+        vPosW = wp.xyz;
+        vNormalW = normalize(mat3(world) * normal);
+        gl_Position = worldViewProjection * vec4(disp, 1.0);
+      }`;
+    S["membraneFragmentShader"] = `
+      precision highp float;
+      uniform vec3 uColor; uniform vec3 uCameraPos; uniform float uHeat;
+      varying vec3 vNormalW; varying vec3 vPosW; varying float vN;
+      void main(){
+        vec3 V = normalize(uCameraPos - vPosW);
+        float fres = pow(1.0 - clamp(dot(normalize(vNormalW), V), 0.0, 1.0), 2.5);
+        vec3 base = mix(uColor, vec3(1.0, 0.3, 0.5), uHeat * 0.45);
+        float glow = fres + 0.12 + vN * 0.12;
+        vec3 col = base * glow * 1.7;
+        float alpha = clamp(fres * 0.9 + 0.07, 0.0, 1.0);
+        gl_FragColor = vec4(col, alpha);
+      }`;
+
+    // ---- Nucleus: churning fbm core + fresnel ----
+    S["nucleusVertexShader"] = `
+      precision highp float;
+      attribute vec3 position; attribute vec3 normal;
+      uniform mat4 world; uniform mat4 worldViewProjection;
+      varying vec3 vPosL; varying vec3 vNormalW; varying vec3 vPosW;
+      void main(){
+        vPosL = position;
+        vec4 wp = world * vec4(position, 1.0);
+        vPosW = wp.xyz;
+        vNormalW = normalize(mat3(world) * normal);
+        gl_Position = worldViewProjection * vec4(position, 1.0);
+      }`;
+    S["nucleusFragmentShader"] = `
+      precision highp float;
+      uniform vec3 uCameraPos; uniform float uTime; uniform float uHeat;
+      varying vec3 vPosL; varying vec3 vNormalW; varying vec3 vPosW;
+      ${NOISE}
+      void main(){
+        float n = fbm(vPosL * 2.2 + vec3(0.0, uTime * 0.35, 0.0));
+        n = n * 0.5 + 0.5;
+        vec3 cold = vec3(0.5, 0.35, 0.72);
+        vec3 hot  = vec3(1.0, 0.32, 0.22);
+        vec3 col = mix(cold, hot, uHeat);
+        col *= 0.5 + n * 0.95;
+        col += hot * uHeat * pow(n, 2.0) * 1.6;
+        vec3 V = normalize(uCameraPos - vPosW);
+        float fres = pow(1.0 - clamp(dot(normalize(vNormalW), V), 0.0, 1.0), 2.5);
+        col += vec3(0.6, 0.4, 0.85) * fres;
+        gl_FragColor = vec4(col, 1.0);
+      }`;
+
+    // ---- Capsid: fresnel shell with fade ----
+    S["capsidVertexShader"] = `
+      precision highp float;
+      attribute vec3 position; attribute vec3 normal;
+      uniform mat4 world; uniform mat4 worldViewProjection;
+      varying vec3 vNormalW; varying vec3 vPosW;
+      void main(){
+        vec4 wp = world * vec4(position, 1.0);
+        vPosW = wp.xyz;
+        vNormalW = normalize(mat3(world) * normal);
+        gl_Position = worldViewProjection * vec4(position, 1.0);
+      }`;
+    S["capsidFragmentShader"] = `
+      precision highp float;
+      uniform vec3 uCameraPos; uniform vec3 uColor; uniform float uAlpha;
+      varying vec3 vNormalW; varying vec3 vPosW;
+      void main(){
+        vec3 V = normalize(uCameraPos - vPosW);
+        float fres = pow(1.0 - clamp(dot(normalize(vNormalW), V), 0.0, 1.0), 2.0);
+        vec3 col = uColor * (0.45 + fres * 1.6) + vec3(1.0, 0.5, 0.2) * fres * 0.7;
+        gl_FragColor = vec4(col, uAlpha);
+      }`;
+
+    // ---- Genome: grows along its length via a shader length-clip ----
+    S["genomeVertexShader"] = `
+      precision highp float;
+      attribute vec3 position; attribute vec3 normal; attribute vec2 uv;
+      uniform mat4 world; uniform mat4 worldViewProjection;
+      varying vec2 vUV; varying vec3 vNormalW; varying vec3 vPosW;
+      void main(){
+        vUV = uv;
+        vec4 wp = world * vec4(position, 1.0);
+        vPosW = wp.xyz;
+        vNormalW = normalize(mat3(world) * normal);
+        gl_Position = worldViewProjection * vec4(position, 1.0);
+      }`;
+    S["genomeFragmentShader"] = `
+      precision highp float;
+      uniform vec3 uCameraPos; uniform float uGrow;
+      varying vec2 vUV; varying vec3 vNormalW; varying vec3 vPosW;
+      void main(){
+        if (vUV.y > uGrow) discard;
+        vec3 V = normalize(uCameraPos - vPosW);
+        float fres = pow(1.0 - clamp(dot(normalize(vNormalW), V), 0.0, 1.0), 2.0);
+        float tip = smoothstep(uGrow - 0.05, uGrow, vUV.y);
+        vec3 base = mix(vec3(0.45, 0.2, 1.0), vec3(0.8, 0.45, 1.0), vUV.y);
+        vec3 col = base * (0.6 + fres) + vec3(1.0, 0.8, 1.0) * tip * 2.2;
+        gl_FragColor = vec4(col * 1.5, 1.0);
+      }`;
+
+    function shaderMat(name, uniforms, opts) {
+      const m = new BABYLON.ShaderMaterial(name, scene,
+        { vertex: name.replace(/Mat$/, ""), fragment: name.replace(/Mat$/, "") },
+        { attributes: ["position", "normal", "uv"],
+          uniforms: ["world", "worldViewProjection"].concat(uniforms) });
+      if (opts && opts.alpha) { m.alpha = 0.999; m.backFaceCulling = false; }
+      return m;
+    }
+
+    // ---------------- Geometry ----------------
+    const CELL_R = 4.0;
+    const NUCLEUS = new BABYLON.Vector3(0.6, 0.2, 0.0);
+
+    // Membrane
+    const membrane = BABYLON.MeshBuilder.CreateSphere("membrane", { diameter: CELL_R * 2, segments: 64 }, scene);
+    const membraneMat = shaderMat("membrane", ["uTime", "uColor", "uCameraPos", "uHeat"], { alpha: true });
+    membraneMat.setColor3("uColor", new BABYLON.Color3(0.36, 0.66, 1.0));
+    membraneMat.setFloat("uTime", 0); membraneMat.setFloat("uHeat", 0);
+    membrane.material = membraneMat;
+
+    // Nucleus
+    const nucleus = BABYLON.MeshBuilder.CreateSphere("nucleus", { diameter: 2.1, segments: 48 }, scene);
+    nucleus.position.copyFrom(NUCLEUS);
+    const nucleusMat = shaderMat("nucleus", ["uTime", "uHeat", "uCameraPos"]);
+    nucleusMat.setFloat("uTime", 0); nucleusMat.setFloat("uHeat", 0);
+    nucleus.material = nucleusMat;
+
+    // Organelles (drifting)
+    const organelleRoot = new BABYLON.TransformNode("organelles", scene);
+    const orgMat = new BABYLON.StandardMaterial("orgMat", scene);
+    orgMat.emissiveColor = new BABYLON.Color3(0.3, 0.55, 0.8);
+    orgMat.diffuseColor = new BABYLON.Color3(0.4, 0.6, 0.8);
+    orgMat.alpha = 0.6;
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1);
+      const rr = 1.6 + Math.random() * (CELL_R - 2.0);
+      const o = BABYLON.MeshBuilder.CreateSphere("o" + i, { diameter: 0.12 + Math.random() * 0.28, segments: 8 }, scene);
+      o.position = new BABYLON.Vector3(rr * Math.sin(b) * Math.cos(a), rr * Math.sin(b) * Math.sin(a) * 0.75, rr * Math.cos(b));
+      o.material = orgMat; o.parent = organelleRoot;
+    }
+
+    // ---- Virus ----
+    const virusRoot = new BABYLON.TransformNode("virus", scene);
+    virusRoot.position = new BABYLON.Vector3(-12, 4.5, 6);
+
+    const capsidMat = shaderMat("capsid", ["uCameraPos", "uColor", "uAlpha"], { alpha: true });
+    capsidMat.setColor3("uColor", new BABYLON.Color3(1.0, 0.45, 0.22));
+    capsidMat.setFloat("uAlpha", 1.0);
+
+    const capTop = BABYLON.MeshBuilder.CreateSphere("capTop", { diameter: 1.1, segments: 28, slice: 0.5 }, scene);
+    const capBot = BABYLON.MeshBuilder.CreateSphere("capBot", { diameter: 1.1, segments: 28, slice: 0.5 }, scene);
+    capBot.rotation.x = Math.PI;
+    capTop.material = capsidMat; capBot.material = capsidMat;
+    capTop.parent = virusRoot; capBot.parent = virusRoot;
+
+    // Spikes
+    const spikeMat = new BABYLON.StandardMaterial("spikeMat", scene);
+    spikeMat.emissiveColor = new BABYLON.Color3(1.0, 0.5, 0.18);
+    spikeMat.diffuseColor = new BABYLON.Color3(0.5, 0.25, 0.1);
+    const up = new BABYLON.Vector3(0, 1, 0);
+    function quatFromTo(to) {
+      const c = BABYLON.Vector3.Cross(up, to);
+      const d = BABYLON.Vector3.Dot(up, to);
+      if (d < -0.9999) return BABYLON.Quaternion.RotationAxis(new BABYLON.Vector3(1, 0, 0), Math.PI);
+      const q = new BABYLON.Quaternion(c.x, c.y, c.z, 1 + d);
+      return q.normalize();
+    }
+    const NS = 40, golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < NS; i++) {
+      const y = 1 - (i / (NS - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = golden * i;
+      const dir = new BABYLON.Vector3(Math.cos(th) * r, y, Math.sin(th) * r);
+      const node = new BABYLON.TransformNode("spk" + i, scene);
+      node.parent = virusRoot;
+      node.position = dir.scale(0.5);
+      node.rotationQuaternion = quatFromTo(dir);
+      const stalk = BABYLON.MeshBuilder.CreateCylinder("st" + i, { height: 0.22, diameterTop: 0.025, diameterBottom: 0.06, tessellation: 6 }, scene);
+      stalk.position.y = 0.13; stalk.material = spikeMat; stalk.parent = node;
+      const knob = BABYLON.MeshBuilder.CreateSphere("kn" + i, { diameter: 0.11, segments: 8 }, scene);
+      knob.position.y = 0.27; knob.material = spikeMat; knob.parent = node;
+    }
+
+    // Genome coil inside the capsid
+    const coilMat = new BABYLON.StandardMaterial("coilMat", scene);
+    coilMat.emissiveColor = new BABYLON.Color3(0.6, 0.35, 1.0);
+    coilMat.diffuseColor = new BABYLON.Color3(0.2, 0.1, 0.4);
+    const coilPts = [];
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60, ang = t * Math.PI * 6, rad = (1 - t) * 0.32 + 0.04;
+      coilPts.push(new BABYLON.Vector3(Math.cos(ang) * rad, (t - 0.5) * 0.6, Math.sin(ang) * rad));
+    }
+    const coil = BABYLON.MeshBuilder.CreateTube("coil", { path: coilPts, radius: 0.03, tessellation: 6 }, scene);
+    coil.material = coilMat; coil.parent = virusRoot;
+
+    // ---- Deployed genome strands (shader-grown tubes) ----
+    const genome = [];
+    const start = new BABYLON.Vector3(-CELL_R + 0.4, 0, 0);
+    for (let i = 0; i < 4; i++) {
+      const end = NUCLEUS.add(new BABYLON.Vector3((Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4));
+      const ctrl = [];
+      for (let j = 0; j <= 7; j++) {
+        const t = j / 7;
+        const p = BABYLON.Vector3.Lerp(start, end, t);
+        p.x += Math.sin(t * Math.PI * 3 + i) * 0.45;
+        p.y += Math.cos(t * Math.PI * 4 + i * 1.3) * 0.55;
+        p.z += Math.sin(t * Math.PI * 2 + i * 1.7) * 0.55;
+        ctrl.push(p);
+      }
+      const path = BABYLON.Curve3.CreateCatmullRomSpline(ctrl, 12).getPoints();
+      const tube = BABYLON.MeshBuilder.CreateTube("gen" + i, { path: path, radius: 0.055, tessellation: 8 }, scene);
+      const gMat = shaderMat("genome", ["uCameraPos", "uGrow"]);
+      gMat.setFloat("uGrow", 0);
+      tube.material = gMat;
+      tube.isVisible = false;
+      genome.push({ mesh: tube, mat: gMat, delay: i * 0.06 });
+    }
+
+    // ---- Extracellular particles ----
+    const flare = new BABYLON.DynamicTexture("flare", 64, scene, false);
+    const fctx = flare.getContext();
+    const grad = fctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.3, "rgba(150,220,255,0.7)");
+    grad.addColorStop(1, "rgba(150,220,255,0)");
+    fctx.fillStyle = grad; fctx.fillRect(0, 0, 64, 64);
+    flare.hasAlpha = true; flare.update();
+
+    const ps = new BABYLON.ParticleSystem("ps", 500, scene);
+    ps.particleTexture = flare;
+    ps.emitter = new BABYLON.Vector3(0, 0, 0);
+    ps.createSphereEmitter(13);
+    ps.color1 = new BABYLON.Color4(0.5, 0.8, 1.0, 0.5);
+    ps.color2 = new BABYLON.Color4(0.6, 0.7, 1.0, 0.4);
+    ps.colorDead = new BABYLON.Color4(0.4, 0.6, 1.0, 0.0);
+    ps.minSize = 0.08; ps.maxSize = 0.32;
+    ps.minLifeTime = 6; ps.maxLifeTime = 12;
+    ps.emitRate = 60; ps.minEmitPower = 0.05; ps.maxEmitPower = 0.2;
+    ps.blendMode = BABYLON.ParticleSystem.BLENDMODE_ADD;
+    ps.gravity = BABYLON.Vector3.Zero();
+    ps.start();
+
+    // ---------------- Post-processing (bloom) ----------------
+    const pipeline = new BABYLON.DefaultRenderingPipeline("dp", true, scene, [camera]);
+    pipeline.bloomEnabled = true;
+    pipeline.bloomThreshold = 0.25;
+    pipeline.bloomWeight = 0.9;
+    pipeline.bloomKernel = 64;
+    pipeline.bloomScale = 0.6;
+    pipeline.fxaaEnabled = true;
+    pipeline.imageProcessing.toneMappingEnabled = true;
+    pipeline.imageProcessing.exposure = 1.15;
+
+    // ---------------- Timeline ----------------
+    const PHASES = [
+      { name: "approach", t: 3.0, label: "1. Virus drifts toward the host cell" },
+      { name: "dock",     t: 1.6, label: "2. Spike proteins bind to membrane receptors" },
+      { name: "fuse",     t: 1.6, label: "3. The viral envelope fuses with the membrane" },
+      { name: "inject",   t: 2.6, label: "4. Viral load (genetic material) is deployed inside" },
+      { name: "release",  t: 3.2, label: "5. The genome migrates toward the nucleus" },
+      { name: "hold",     t: 2.4, label: "6. Infection established — the cell is hijacked" },
+    ];
+    const TOTAL = PHASES.reduce((s, p) => s + p.t, 0);
+    function phaseAt(e) {
+      let acc = 0;
+      for (let i = 0; i < PHASES.length; i++) {
+        if (e < acc + PHASES[i].t) return { name: PHASES[i].name, local: (e - acc) / PHASES[i].t, index: i, label: PHASES[i].label };
+        acc += PHASES[i].t;
+      }
+      const p = PHASES[PHASES.length - 1];
+      return { name: p.name, local: 1, index: PHASES.length - 1, label: p.label };
+    }
+    const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const captionEl = document.getElementById("caption");
+
+    const clock = { elapsed: 0, playing: true };
+    let lastIndex = -1, time = 0;
+
+    const vStart = new BABYLON.Vector3(-12, 4.5, 6);
+    const vOuter = new BABYLON.Vector3(-(CELL_R + 0.6), 0, 0);
+    const vInner = new BABYLON.Vector3(-(CELL_R - 0.4), 0, 0);
+
+    scene.registerBeforeRender(() => {
+      const dt = engine.getDeltaTime() / 1000;
+      time += dt;
+      if (clock.playing) clock.elapsed += dt;
+      const e = clock.elapsed % TOTAL;
+      const ph = phaseAt(e);
+
+      if (ph.index !== lastIndex) { lastIndex = ph.index; captionEl.innerHTML = "<b>" + ph.label + "</b>"; }
+
+      const camPos = camera.position;
+
+      // Virus motion / capsid opening / fade
+      let pos, open = 0, fade = 1, scale = 1;
+      if (ph.name === "approach") {
+        pos = BABYLON.Vector3.Lerp(vStart, vOuter, ease(ph.local));
+      } else if (ph.name === "dock") {
+        pos = vOuter.clone(); pos.x += Math.sin(ph.local * Math.PI * 5) * 0.06 * (1 - ph.local);
+      } else if (ph.name === "fuse") {
+        const t = ease(ph.local); pos = BABYLON.Vector3.Lerp(vOuter, vInner, t); open = t * 0.5;
+      } else if (ph.name === "inject") {
+        pos = vInner.clone(); open = 0.5 + ph.local * 0.5; fade = 1 - ph.local * 0.92; scale = 1 - ph.local * 0.25;
+      } else {
+        pos = vInner.clone(); open = 1; fade = ph.name === "hold" ? 0.08 * (1 - ph.local) : 0.08;
+      }
+      virusRoot.position.copyFrom(pos);
+      virusRoot.scaling.set(scale, scale, scale);
+      virusRoot.rotation.y += dt * 0.4;
+      capTop.position.y = open * 0.7;
+      capBot.position.y = -open * 0.7;
+      capsidMat.setVector3("uCameraPos", camPos);
+      capsidMat.setFloat("uAlpha", fade);
+      spikeMat.alpha = fade;
+      coilMat.alpha = fade * (1 - open);
+      coil.isVisible = fade * (1 - open) > 0.02;
+
+      // Genome growth
+      let grow = 0;
+      if (ph.name === "inject") grow = ph.local * 0.5;
+      else if (ph.name === "release") grow = 0.5 + ph.local * 0.5;
+      else if (ph.name === "hold") grow = 1;
+      for (const g of genome) {
+        const gg = clamp((grow - g.delay) / (1 - g.delay), 0, 1);
+        g.mat.setFloat("uGrow", gg);
+        g.mat.setVector3("uCameraPos", camPos);
+        g.mesh.isVisible = gg > 0.001;
+      }
+
+      // Infection heat
+      const heat = ph.name === "release" ? ph.local : (ph.name === "hold" ? 1 : 0);
+      nucleusMat.setFloat("uTime", time);
+      nucleusMat.setFloat("uHeat", heat);
+      nucleusMat.setVector3("uCameraPos", camPos);
+      const ns = 1 + Math.sin(time * 4) * 0.04 * heat;
+      nucleus.scaling.set(ns, ns, ns);
+
+      membraneMat.setFloat("uTime", time);
+      membraneMat.setFloat("uHeat", heat);
+      membraneMat.setVector3("uCameraPos", camPos);
+
+      organelleRoot.rotation.y = time * 0.08;
+    });
+
+    engine.runRenderLoop(() => scene.render());
+    window.addEventListener("resize", () => engine.resize());
+
+    scene.executeWhenReady(() => {
+      const l = document.getElementById("loader");
+      if (l) setTimeout(() => l.classList.add("hidden"), 300);
+    });
+
+    // ---------------- Controls ----------------
+    const pauseBtn = document.getElementById("pause");
+    document.getElementById("replay").addEventListener("click", () => {
+      clock.elapsed = 0; clock.playing = true; pauseBtn.innerHTML = "❙❙ Pause";
+    });
+    pauseBtn.addEventListener("click", () => {
+      clock.playing = !clock.playing;
+      pauseBtn.innerHTML = clock.playing ? "❙❙ Pause" : "▶ Resume";
+    });
+  });
+  </script>
+</body>
+</html>
