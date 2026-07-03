@@ -316,22 +316,22 @@
   // ---------- choreography (units: feet x10; basket at 250,52.5) ----------
   var PLAYERS = {
     O1:{off:1, num:1, kf:[[0,250,370],[2.2,250,370],[3.0,268,356],[4.2,303,301],[5.2,310,262],[6.6,306,252],[7.9,321,272],[T,321,272]]},
-    O2:{off:1, num:2, kf:[[0,110,300],[1.9,110,300],[3.1,266,290],[5.2,266,290],[6.4,168,192],[T,166,190]]},
+    O2:{off:1, num:2, kf:[[0,110,300],[1.9,110,300],[3.1,266,290],[5.2,266,290],[6.6,70,232],[T,68,234]]},
     O3:{off:1, num:3, kf:[[0,45,70],[T,45,70]]},
     O4:{off:1, num:4, kf:[[0,455,70],[T,455,70]]},
     O5:{off:1, num:5, kf:[[0,190,110],[0.5,190,110],[1.2,225,215],[1.9,264,338],[3.9,264,338],[4.8,258,281],[5.9,254,215],[7.5,252,128],[8.2,250,70],[8.65,250,58],[9.2,268,95],[T,268,95]]},
     X1:{off:0, num:1, kf:[[0,250,338],[2.6,250,338],[3.4,259,344],[4.5,290,315],[5.5,299,281],[6.7,291,266],[7.7,296,278],[T,296,278]]},
-    X2:{off:0, num:2, kf:[[0,128,288],[2.3,128,288],[3.5,250,279],[5.0,249,270],[5.5,245,252],[6.0,243,258],[7.0,208,222],[7.6,184,204],[T,186,206]]},
+    X2:{off:0, num:2, kf:[[0,128,288],[2.3,128,288],[3.5,250,279],[5.0,249,270],[5.6,244,254],[7.0,170,250],[7.7,100,234],[T,102,236]]},
     X3:{off:0, num:3, kf:[[0,95,100],[5.1,95,100],[5.9,108,112],[6.9,105,118],[8.2,78,92],[T,78,92]]},
     X4:{off:0, num:4, kf:[[0,415,100],[5.1,415,100],[6.1,398,122],[7.0,394,128],[8.2,430,95],[T,430,95]]},
-    X5:{off:0, num:5, kf:[[0,205,140],[1.1,205,140],[1.9,240,230],[2.7,272,309],[4.0,272,309],[4.9,286,303],[5.5,275,297],[5.75,269,291],[6.5,272,294],[7.2,272,250],[8.0,262,180],[8.6,256,140],[T,256,140]]}
+    X5:{off:0, num:5, kf:[[0,205,140],[1.1,205,140],[1.9,240,230],[2.7,272,309],[4.0,272,309],[4.9,286,303],[5.6,273,296],[6.5,270,292],[7.2,272,250],[8.0,262,180],[8.6,256,140],[T,256,140]]}
   };
 
   var PHASES = [
     {t:0.0, n:"01", name:"Setup",      text:"O5 sprints up to set a high ball screen. O2 lifts from the slot to stack in behind it — two screeners, one ball."},
     {t:2.0, n:"02", name:"The stack",  text:"O5 screens O1’s defender. At the same moment O2 sets a back screen on X5 — the big’s own defender."},
     {t:4.4, n:"03", name:"Roll & pin", text:"O1 turns the corner and X5 steps up to contain. O5 rolls hard to the rim — X5 can’t drop with him: he’s pinned on O2’s back screen."},
-    {t:5.9, n:"04", name:"The pop",    text:"O2 pops out to the weak-side elbow. X2 must choose: tag the rolling big or chase the popper. He can’t do both."},
+    {t:5.9, n:"04", name:"The pop",    text:"O2 pops out to the weak-side wing, behind the arc. X2 must choose: tag the rolling big or chase the shooter. He can’t do both."},
     {t:6.8, n:"05", name:"The lob",    text:"X2 stunts and the lane stays empty — O1 lofts the lob over the pinned defense."},
     {t:8.4, n:"06", name:"Finish",     text:"O5 catches and lays it in. Ball screen, back screen, pop — that’s the Spain pick-and-roll."}
   ];
@@ -342,16 +342,42 @@
 
   // ---------- helpers ----------
   function ease(u){ return u*u*(3-2*u); }
+  // Monotone cubic tangents so velocity flows smoothly through waypoints
+  // (no dead stop at every keyframe) without overshooting holds.
+  function prepKF(kf){
+    var n = kf.length, mx = new Array(n), my = new Array(n), dx = [], dy = [];
+    for(var i=0; i<n-1; i++){
+      var dt = kf[i+1][0] - kf[i][0];
+      dx.push((kf[i+1][1] - kf[i][1]) / dt);
+      dy.push((kf[i+1][2] - kf[i][2]) / dt);
+    }
+    function tang(d, i){
+      if(i === 0 || i === n-1) return 0;
+      var a = d[i-1], b = d[i];
+      if(a === 0 || b === 0 || a*b < 0) return 0;
+      return 2*a*b/(a+b);
+    }
+    for(var j=0; j<n; j++){ mx[j] = tang(dx, j); my[j] = tang(dy, j); }
+    return {mx:mx, my:my};
+  }
   function posAt(kf, tt){
+    if(!kf._tan) kf._tan = prepKF(kf);
     if(tt <= kf[0][0]) return [kf[0][1], kf[0][2]];
     var last = kf[kf.length-1];
     if(tt >= last[0]) return [last[1], last[2]];
     for(var i=0; i<kf.length-1; i++){
       var a = kf[i], b = kf[i+1];
       if(tt >= a[0] && tt < b[0]){
-        var u = (tt - a[0]) / (b[0] - a[0]);
-        var e = ease(u);
-        return [a[1] + (b[1]-a[1])*e, a[2] + (b[2]-a[2])*e];
+        var dt = b[0] - a[0];
+        var u = (tt - a[0]) / dt;
+        var u2 = u*u, u3 = u2*u;
+        var h00 = 2*u3 - 3*u2 + 1, h10 = u3 - 2*u2 + u,
+            h01 = -2*u3 + 3*u2,    h11 = u3 - u2;
+        var T0 = kf._tan;
+        return [
+          h00*a[1] + h10*dt*T0.mx[i] + h01*b[1] + h11*dt*T0.mx[i+1],
+          h00*a[2] + h10*dt*T0.my[i] + h01*b[2] + h11*dt*T0.my[i+1]
+        ];
       }
     }
     return [last[1], last[2]];
@@ -419,6 +445,7 @@
   el("path", {d:"M 0 -7 A 9 9 0 0 1 0 7", fill:"none", stroke:"var(--ball-seam)", "stroke-width":1.2}, ballG);
 
   // ---------- ball position ----------
+  var DROP_KF = [[SCORE_T,250,53],[SCORE_T+0.35,250,88],[SCORE_T+0.85,237,101],[T,237,101]];
   function ballAt(tt){
     if(tt < LOB.t0){
       var p = posAt(PLAYERS.O1.kf, tt);
@@ -437,8 +464,7 @@
       return {x:p5[0]+(250-p5[0])*0 + 4*(1-v), y:p5[1]-8*(1-v), s:1};
     }
     // after the make: drop through and roll away
-    var drop = [[SCORE_T,250,53],[SCORE_T+0.35,250,88],[SCORE_T+0.85,237,101],[T,237,101]];
-    var d = posAt(drop, tt);
+    var d = posAt(DROP_KF, tt);
     return {x:d[0], y:d[1], s:0.95};
   }
 
@@ -543,9 +569,7 @@
   function render(){
     for(var id in PLAYERS){
       var p = posAt(PLAYERS[id].kf, t);
-      var x = p[0], y = p[1];
-      if(id === "X5" && t > 5.65 && t < 6.6 && !RM) x += 1.6*Math.sin(t*26); // fighting the pin
-      nodes[id].setAttribute("transform", "translate("+x.toFixed(2)+" "+y.toFixed(2)+")");
+      nodes[id].setAttribute("transform", "translate("+p[0].toFixed(2)+" "+p[1].toFixed(2)+")");
     }
     var b = ballAt(t);
     ballG.setAttribute("transform", "translate("+b.x.toFixed(2)+" "+b.y.toFixed(2)+") scale("+b.s.toFixed(3)+")");
