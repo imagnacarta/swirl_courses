@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<title>La Española — Spain Pick-and-Roll</title>
+<style>
+  :root{
+    --ground:#F2F0EA;
+    --panel:#FBFAF6;
+    --ink:#22262D;
+    --ink-soft:#6B6F76;
+    --line:#DCD8CC;
+    --wood:#CFA76A;
+    --wood-edge:#B58F52;
+    --plank:rgba(255,255,255,.10);
+    --paint:#F8F3E6;
+    --red:#C8102E;
+    --red-soft:rgba(200,16,46,.28);
+    --gold:#B98A2E;
+    --gold-bright:#C79A3B;
+    --def:#24334F;
+    --def-halo:rgba(255,255,255,.55);
+    --ball:#E0762F;
+    --ball-seam:#8A4416;
+    --lower3:rgba(34,38,45,.92);
+    --lower3-ink:#F4F1E9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --ground:#131519;
+      --panel:#1B1E24;
+      --ink:#EDEAE2;
+      --ink-soft:#9A9C9F;
+      --line:#31353D;
+      --wood:#7E5F38;
+      --wood-edge:#5F4728;
+      --plank:rgba(0,0,0,.14);
+      --paint:#EFE6D2;
+      --red:#E23A50;
+      --red-soft:rgba(226,58,80,.34);
+      --gold:#D5A94C;
+      --gold-bright:#E2BA5F;
+      --def:#D5DEEF;
+      --def-halo:rgba(10,12,16,.55);
+      --ball:#E8813C;
+      --ball-seam:#7A3B12;
+      --lower3:rgba(12,13,16,.92);
+      --lower3-ink:#F0EDE4;
+    }
+  }
+  :root[data-theme="light"]{
+    --ground:#F2F0EA; --panel:#FBFAF6; --ink:#22262D; --ink-soft:#6B6F76;
+    --line:#DCD8CC; --wood:#CFA76A; --wood-edge:#B58F52; --plank:rgba(255,255,255,.10);
+    --paint:#F8F3E6; --red:#C8102E; --red-soft:rgba(200,16,46,.28);
+    --gold:#B98A2E; --gold-bright:#C79A3B; --def:#24334F; --def-halo:rgba(255,255,255,.55);
+    --ball:#E0762F; --ball-seam:#8A4416; --lower3:rgba(34,38,45,.92); --lower3-ink:#F4F1E9;
+  }
+  :root[data-theme="dark"]{
+    --ground:#131519; --panel:#1B1E24; --ink:#EDEAE2; --ink-soft:#9A9C9F;
+    --line:#31353D; --wood:#7E5F38; --wood-edge:#5F4728; --plank:rgba(0,0,0,.14);
+    --paint:#EFE6D2; --red:#E23A50; --red-soft:rgba(226,58,80,.34);
+    --gold:#D5A94C; --gold-bright:#E2BA5F; --def:#D5DEEF; --def-halo:rgba(10,12,16,.55);
+    --ball:#E8813C; --ball-seam:#7A3B12; --lower3:rgba(12,13,16,.92); --lower3-ink:#F0EDE4;
+  }
+
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--ground);
+    color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex; justify-content:center;
+    min-height:100vh;
+  }
+  .wrap{
+    width:min(620px, 100%);
+    padding:20px 16px 40px;
+    box-sizing:border-box;
+    display:flex; flex-direction:column; gap:14px;
+  }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex; align-items:flex-end; justify-content:space-between; gap:12px;
+    border-bottom:3px solid var(--red);
+    padding-bottom:10px;
+  }
+  .t-display{
+    font-family:"Avenir Next Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+    text-transform:uppercase;
+  }
+  .kicker{
+    font-size:11px; letter-spacing:.22em; color:var(--gold);
+    font-weight:700; margin:0 0 4px;
+  }
+  h1{
+    font-size:clamp(26px, 6vw, 36px);
+    line-height:.95; margin:0; font-weight:700; letter-spacing:.01em;
+    text-wrap:balance;
+  }
+  h1 .es{color:var(--red);}
+  .clockbox{
+    text-align:right; flex-shrink:0;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  .clock{
+    font-size:22px; font-weight:600; font-variant-numeric:tabular-nums;
+  }
+  .phasechip{
+    display:inline-block; margin-top:3px;
+    font-size:10px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--lower3-ink); background:var(--red);
+    padding:3px 8px; border-radius:2px; font-weight:700;
+    font-family:"Avenir Next Condensed","Arial Narrow",Arial,sans-serif;
+    min-width:86px; text-align:center;
+  }
+
+  /* ---------- court ---------- */
+  .stage{position:relative; line-height:0;}
+  .stage svg{width:100%; height:auto; display:block; border-radius:6px;}
+  .overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:transparent; border:0; cursor:pointer; width:100%;
+    border-radius:6px;
+  }
+  .overlay[hidden]{display:none;}
+  .bigplay{
+    display:flex; flex-direction:column; align-items:center; gap:10px;
+    color:var(--lower3-ink);
+  }
+  .bigplay .disc{
+    width:76px; height:76px; border-radius:50%;
+    background:var(--red); box-shadow:0 6px 24px rgba(0,0,0,.35);
+    display:flex; align-items:center; justify-content:center;
+    transition:transform .15s ease;
+  }
+  .overlay:hover .disc{transform:scale(1.07);}
+  .overlay:focus-visible{outline:3px solid var(--gold-bright); outline-offset:2px;}
+  .bigplay .disc svg{width:30px; height:30px; margin-left:5px;}
+  .bigplay .lbl{
+    font-family:"Avenir Next Condensed","Arial Narrow",Arial,sans-serif;
+    text-transform:uppercase; letter-spacing:.25em; font-size:13px; font-weight:700;
+    text-shadow:0 1px 6px rgba(0,0,0,.6);
+  }
+
+  /* ---------- lower third ---------- */
+  .lower3{
+    background:var(--lower3); color:var(--lower3-ink);
+    border-left:4px solid var(--red);
+    border-radius:3px;
+    padding:10px 14px 12px;
+    min-height:64px; box-sizing:border-box;
+  }
+  .lower3 .phead{
+    font-family:"Avenir Next Condensed","Arial Narrow",Arial,sans-serif;
+    text-transform:uppercase; letter-spacing:.16em; font-size:12px; font-weight:700;
+    color:var(--gold-bright); margin:0 0 4px;
+  }
+  .lower3 .phead .num{opacity:.65; margin-right:8px; font-family:ui-monospace,Menlo,monospace; letter-spacing:.05em;}
+  .lower3 p{margin:0; font-size:14px; line-height:1.45; max-width:62ch;}
+  .lower3.swap .phead, .lower3.swap p{animation:capIn .32s ease;}
+  @keyframes capIn{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;}}
+  @media (prefers-reduced-motion: reduce){ .lower3.swap .phead, .lower3.swap p{animation:none;} }
+
+  /* ---------- transport ---------- */
+  .transport{display:flex; flex-direction:column; gap:10px;}
+  .scrub{position:relative; height:26px; display:flex; align-items:center;}
+  .scrub input[type=range]{
+    -webkit-appearance:none; appearance:none;
+    width:100%; height:6px; border-radius:3px;
+    background:linear-gradient(to right, var(--red) 0%, var(--red) var(--pct,0%), var(--line) var(--pct,0%), var(--line) 100%);
+    outline:none; margin:0; cursor:pointer;
+  }
+  .scrub input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:16px; height:16px; border-radius:50%;
+    background:var(--red); border:2.5px solid var(--panel);
+    box-shadow:0 1px 4px rgba(0,0,0,.35);
+  }
+  .scrub input[type=range]::-moz-range-thumb{
+    width:13px; height:13px; border-radius:50%;
+    background:var(--red); border:2.5px solid var(--panel);
+    box-shadow:0 1px 4px rgba(0,0,0,.35);
+  }
+  .scrub input[type=range]:focus-visible{outline:3px solid var(--gold-bright); outline-offset:4px;}
+  .ticks{position:absolute; inset:0; pointer-events:none;}
+  .ticks i{
+    position:absolute; top:50%; width:2px; height:12px;
+    transform:translate(-50%,-50%); background:var(--ink-soft); opacity:.55; border-radius:1px;
+  }
+  .btnrow{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+  .btn{
+    font-family:"Avenir Next Condensed","Arial Narrow",Arial,sans-serif;
+    text-transform:uppercase; letter-spacing:.14em; font-weight:700; font-size:13px;
+    color:var(--ink); background:var(--panel);
+    border:1.5px solid var(--line); border-radius:3px;
+    padding:8px 16px; cursor:pointer;
+    transition:border-color .12s ease, transform .08s ease;
+  }
+  .btn:hover{border-color:var(--red);}
+  .btn:active{transform:translateY(1px);}
+  .btn:focus-visible{outline:3px solid var(--gold-bright); outline-offset:2px;}
+  .btn.primary{background:var(--red); color:#FCF7F2; border-color:var(--red); min-width:104px;}
+  .btn[aria-pressed="true"]{background:var(--gold); border-color:var(--gold); color:#1E1A10;}
+  .legend{
+    margin-left:auto; display:flex; gap:14px; align-items:center;
+    font-size:11.5px; letter-spacing:.06em; color:var(--ink-soft); text-transform:uppercase;
+    font-family:"Avenir Next Condensed","Arial Narrow",Arial,sans-serif; font-weight:600;
+  }
+  .legend span{display:flex; align-items:center; gap:6px;}
+  .dot{width:13px; height:13px; border-radius:50%; display:inline-block;}
+  .dot.off{background:var(--red);}
+  .dot.def{background:transparent; border:2.5px solid var(--def); box-sizing:border-box;}
+
+  footer{
+    font-size:12px; color:var(--ink-soft); line-height:1.5; max-width:62ch;
+    border-top:1px solid var(--line); padding-top:10px;
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="t-display">
+      <p class="kicker">Film room &middot; Set-play breakdown</p>
+      <h1><span class="es">La Espa&ntilde;ola</span> &mdash; Spain Pick-and-Roll</h1>
+    </div>
+    <div class="clockbox">
+      <div class="clock" id="clock">0.0s</div>
+      <span class="phasechip" id="chip">01 &middot; Setup</span>
+    </div>
+  </header>
+
+  <div class="stage">
+    <svg id="court" viewBox="-16 -16 532 502" role="img"
+         aria-label="Aerial half-court animation of the Spain pick-and-roll: ball screen, back screen, roll, pop, and a lob finish at the rim.">
+      <!-- floor -->
+      <rect x="-16" y="-16" width="532" height="502" rx="6" fill="var(--wood-edge)"/>
+      <rect x="0" y="0" width="500" height="470" fill="var(--wood)"/>
+      <g id="planks" stroke="var(--plank)" stroke-width="2"></g>
+
+      <!-- court markings -->
+      <g fill="none" stroke="var(--paint)" stroke-width="3" stroke-linecap="round">
+        <rect x="0" y="0" width="500" height="470"/>
+        <!-- lane -->
+        <rect x="170" y="0" width="160" height="190"/>
+        <circle cx="250" cy="190" r="60"/>
+        <!-- three-point line -->
+        <path d="M 30 0 L 30 142 A 237.5 237.5 0 0 0 470 142 L 470 0"/>
+        <!-- restricted area -->
+        <path d="M 210 52.5 A 40 40 0 0 0 290 52.5"/>
+        <!-- center circle at half court -->
+        <path d="M 190 470 A 60 60 0 0 1 310 470"/>
+      </g>
+      <!-- backboard + rim -->
+      <line x1="220" y1="40" x2="280" y2="40" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+      <circle cx="250" cy="52.5" r="9" fill="none" stroke="var(--ball)" stroke-width="3.5"/>
+
+      <!-- dynamic layers (populated by script) -->
+      <g id="trails" fill="none" stroke-linecap="round"></g>
+      <g id="annot"></g>
+      <g id="players"></g>
+      <g id="fx" fill="none"></g>
+      <g id="ballLayer"></g>
+    </svg>
+
+    <button class="overlay" id="overlay" aria-label="Play animation">
+      <span class="bigplay">
+        <span class="disc" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="#FCF7F2"><path d="M4 2.5 L22 12 L4 21.5 Z"/></svg>
+        </span>
+        <span class="lbl" id="overlayLbl">Run the play</span>
+      </span>
+    </button>
+  </div>
+
+  <div class="lower3" id="lower3" aria-live="polite">
+    <p class="phead"><span class="num" id="pNum">01</span><span id="pName">Setup</span></p>
+    <p id="pText">O5 sprints up to set a high ball screen. O2 lifts from the slot to stack in behind it &mdash; two screeners, one ball.</p>
+  </div>
+
+  <div class="transport">
+    <div class="scrub">
+      <input type="range" id="scrub" min="0" max="1050" step="1" value="0"
+             aria-label="Scrub through the play">
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" id="playBtn">Play</button>
+      <button class="btn" id="restartBtn">Restart</button>
+      <button class="btn" id="slowBtn" aria-pressed="false" title="Toggle half speed">&frac12;&times; speed</button>
+      <div class="legend" aria-hidden="true">
+        <span><i class="dot off"></i>Offense</span>
+        <span><i class="dot def"></i>Defense</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    The <strong>Spain pick-and-roll</strong> stacks a second screener behind a normal ball screen:
+    while O5 screens the ball, O2 back-screens O5&rsquo;s defender, freeing the roll, then pops for three.
+    Named for the Spanish national team that made it famous, it forces the defense to guard the
+    drive, the lob, and the pop with only two defenders.
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var NS = "http://www.w3.org/2000/svg";
+  var T = 10.5;              // total seconds
+  var t = 0, playing = false, speed = 1, lastStamp = null, ended = false;
+
+  // ---------- choreography (units: feet x10; basket at 250,52.5) ----------
+  var PLAYERS = {
+    O1:{off:1, num:1, kf:[[0,250,370],[2.2,250,370],[3.0,268,356],[4.2,303,301],[5.2,310,262],[6.6,306,252],[7.9,321,272],[T,321,272]]},
+    O2:{off:1, num:2, kf:[[0,110,300],[1.9,110,300],[3.1,266,290],[5.2,266,290],[6.4,240,357],[T,238,360]]},
+    O3:{off:1, num:3, kf:[[0,45,70],[T,45,70]]},
+    O4:{off:1, num:4, kf:[[0,455,70],[T,455,70]]},
+    O5:{off:1, num:5, kf:[[0,190,110],[0.5,190,110],[1.2,225,215],[1.9,264,338],[3.9,264,338],[4.8,258,281],[5.9,254,215],[7.5,252,128],[8.2,250,70],[8.65,250,58],[9.2,268,95],[T,268,95]]},
+    X1:{off:0, num:1, kf:[[0,250,338],[2.5,250,338],[3.3,259,344],[4.4,290,315],[5.4,299,281],[6.6,291,266],[7.6,296,278],[T,296,278]]},
+    X2:{off:0, num:2, kf:[[0,140,278],[2.1,140,278],[3.3,252,272],[4.9,251,258],[5.4,247,238],[5.9,246,252],[6.9,240,310],[7.5,238,342],[T,240,345]]},
+    X3:{off:0, num:3, kf:[[0,95,100],[4.8,95,100],[5.6,108,112],[6.6,105,118],[8.0,78,92],[T,78,92]]},
+    X4:{off:0, num:4, kf:[[0,415,100],[4.8,415,100],[5.8,398,122],[6.8,394,128],[8.0,430,95],[T,430,95]]},
+    X5:{off:0, num:5, kf:[[0,205,140],[1.0,228,205],[2.0,256,262],[3.8,256,262],[4.7,278,300],[5.3,272,296],[5.55,268,290],[6.3,271,294],[7.0,283,262],[7.8,262,180],[8.4,256,140],[T,256,140]]}
+  };
+
+  var PHASES = [
+    {t:0.0, n:"01", name:"Setup",      text:"O5 sprints up to set a high ball screen. O2 lifts from the slot to stack in behind it — two screeners, one ball."},
+    {t:2.0, n:"02", name:"The stack",  text:"O5 screens O1’s defender. At the same moment O2 sets a back screen on X5 — the big’s own defender."},
+    {t:4.4, n:"03", name:"Roll & pin", text:"O1 turns the corner and X5 steps up to contain. O5 rolls hard to the rim — X5 can’t drop with him: he’s pinned on O2’s back screen."},
+    {t:5.9, n:"04", name:"The pop",    text:"O2 pops out to the top of the arc. X2 must choose: tag the rolling big or chase the shooter. He can’t do both."},
+    {t:6.8, n:"05", name:"The lob",    text:"X2 stunts and the lane stays empty — O1 lofts the lob over the pinned defense."},
+    {t:8.4, n:"06", name:"Finish",     text:"O5 catches and lays it in. Ball screen, back screen, pop — that’s the Spain pick-and-roll."}
+  ];
+
+  var LOB = {t0:6.6, t1:7.5};       // pass window
+  var SCORE_T = 8.65;
+  var CONTACTS = [ {t:3.3, x:264, y:338}, {t:5.55, x:266, y:290} ]; // screen contacts
+
+  // ---------- helpers ----------
+  function ease(u){ return u*u*(3-2*u); }
+  function posAt(kf, tt){
+    if(tt <= kf[0][0]) return [kf[0][1], kf[0][2]];
+    var last = kf[kf.length-1];
+    if(tt >= last[0]) return [last[1], last[2]];
+    for(var i=0; i<kf.length-1; i++){
+      var a = kf[i], b = kf[i+1];
+      if(tt >= a[0] && tt < b[0]){
+        var u = (tt - a[0]) / (b[0] - a[0]);
+        var e = ease(u);
+        return [a[1] + (b[1]-a[1])*e, a[2] + (b[2]-a[2])*e];
+      }
+    }
+    return [last[1], last[2]];
+  }
+  function el(name, attrs, parent){
+    var n = document.createElementNS(NS, name);
+    for(var k in attrs) n.setAttribute(k, attrs[k]);
+    if(parent) parent.appendChild(n);
+    return n;
+  }
+
+  // ---------- static build ----------
+  var planks = document.getElementById("planks");
+  for(var px=40; px<500; px+=46){
+    el("line", {x1:px, y1:2, x2:px, y2:468}, planks);
+  }
+
+  var playersG = document.getElementById("players");
+  var nodes = {};
+  // defense first so offense renders on top
+  var order = ["X1","X2","X3","X4","X5","O1","O2","O3","O4","O5"];
+  order.forEach(function(id){
+    var p = PLAYERS[id];
+    var g = el("g", {}, playersG);
+    if(p.off){
+      el("circle", {r:12.5, fill:"var(--red)", stroke:"rgba(0,0,0,.25)", "stroke-width":1}, g);
+      el("text", {y:4.5, "text-anchor":"middle", "font-size":13, "font-weight":700,
+                  fill:"#F6E8B8", "font-family":"'Avenir Next Condensed','Arial Narrow',Arial,sans-serif"}, g)
+        .textContent = p.num;
+    }else{
+      el("circle", {r:12.5, fill:"var(--wood)", "fill-opacity":.25, stroke:"var(--def-halo)", "stroke-width":6}, g);
+      el("circle", {r:12.5, fill:"none", stroke:"var(--def)", "stroke-width":3}, g);
+      el("text", {y:4.5, "text-anchor":"middle", "font-size":12, "font-weight":700,
+                  fill:"var(--def)", "font-family":"'Avenir Next Condensed','Arial Narrow',Arial,sans-serif"}, g)
+        .textContent = p.num;
+    }
+    nodes[id] = g;
+  });
+
+  var trailsG = document.getElementById("trails");
+  var trailNodes = {};
+  ["O5","O2","O1"].forEach(function(id){
+    trailNodes[id] = el("polyline", {stroke:"var(--red-soft)", "stroke-width":5, points:""}, trailsG);
+  });
+
+  var annotG = document.getElementById("annot");
+  // screen bars (classic diagram "T"): a short bar on the screener facing the defender
+  var bar1 = el("line", {stroke:"var(--gold-bright)", "stroke-width":5, "stroke-linecap":"round", opacity:0}, annotG); // O5 ball screen
+  var bar2 = el("line", {stroke:"var(--gold-bright)", "stroke-width":5, "stroke-linecap":"round", opacity:0}, annotG); // O2 back screen
+  var stackRing = el("ellipse", {cx:265, cy:314, rx:42, ry:58, fill:"none", stroke:"var(--gold-bright)",
+                                 "stroke-width":2.5, "stroke-dasharray":"7 6", opacity:0}, annotG);
+  var stackLbl = el("text", {x:318, y:318, "font-size":15, "font-weight":700, fill:"var(--gold-bright)",
+                             "letter-spacing":"2", opacity:0,
+                             "font-family":"'Avenir Next Condensed','Arial Narrow',Arial,sans-serif"}, annotG);
+  stackLbl.textContent = "THE STACK";
+  var passLine = el("line", {stroke:"var(--paint)", "stroke-width":3, "stroke-dasharray":"4 8",
+                             "stroke-linecap":"round", opacity:0}, annotG);
+
+  var fxG = document.getElementById("fx");
+
+  var ballLayer = document.getElementById("ballLayer");
+  var ballG = el("g", {}, ballLayer);
+  el("circle", {r:7, fill:"var(--ball)", stroke:"var(--ball-seam)", "stroke-width":1.4}, ballG);
+  el("path", {d:"M -7 0 A 9 9 0 0 0 7 0", fill:"none", stroke:"var(--ball-seam)", "stroke-width":1.2}, ballG);
+  el("path", {d:"M 0 -7 A 9 9 0 0 1 0 7", fill:"none", stroke:"var(--ball-seam)", "stroke-width":1.2}, ballG);
+
+  // ---------- ball position ----------
+  function ballAt(tt){
+    if(tt < LOB.t0){
+      var p = posAt(PLAYERS.O1.kf, tt);
+      var bob = (!RM && tt < LOB.t0) ? Math.sin(tt*9)*3 : 0;
+      return {x:p[0]+14, y:p[1]+8+bob, s:1};
+    }
+    if(tt < LOB.t1){ // lob flight
+      var a = posAt(PLAYERS.O1.kf, LOB.t0), b = posAt(PLAYERS.O5.kf, LOB.t1);
+      var u = ease((tt-LOB.t0)/(LOB.t1-LOB.t0));
+      return {x:(a[0]+14)+((b[0])-(a[0]+14))*u, y:(a[1]+8)+((b[1])-(a[1]+8))*u,
+              s:1+0.62*Math.sin(Math.PI*u)};
+    }
+    if(tt < SCORE_T){ // carried by O5 into the finish
+      var p5 = posAt(PLAYERS.O5.kf, tt);
+      var v = (tt-LOB.t1)/(SCORE_T-LOB.t1);
+      return {x:p5[0]+(250-p5[0])*0 + 4*(1-v), y:p5[1]-8*(1-v), s:1};
+    }
+    // after the make: drop through and roll away
+    var drop = [[SCORE_T,250,53],[SCORE_T+0.35,250,88],[SCORE_T+0.85,237,101],[T,237,101]];
+    var d = posAt(drop, tt);
+    return {x:d[0], y:d[1], s:0.95};
+  }
+
+  // ---------- annotations per frame ----------
+  function updateAnnotations(tt){
+    // ball screen bar on O5 (active while screen is set)
+    if(tt > 1.9 && tt < 4.6){
+      var p5 = posAt(PLAYERS.O5.kf, tt);
+      bar1.setAttribute("x1", p5[0]-14); bar1.setAttribute("y1", p5[1]+13);
+      bar1.setAttribute("x2", p5[0]+10); bar1.setAttribute("y2", p5[1]+19);
+      bar1.setAttribute("opacity", .95);
+    } else bar1.setAttribute("opacity", 0);
+
+    // back screen bar on O2 (facing up toward X5's recovery path)
+    if(tt > 3.2 && tt < 6.4){
+      var p2 = posAt(PLAYERS.O2.kf, tt);
+      bar2.setAttribute("x1", p2[0]-12); bar2.setAttribute("y1", p2[1]-16);
+      bar2.setAttribute("x2", p2[0]+13); bar2.setAttribute("y2", p2[1]-13);
+      bar2.setAttribute("opacity", .95);
+    } else bar2.setAttribute("opacity", 0);
+
+    // stack callout
+    var so = 0;
+    if(tt > 2.1 && tt < 4.2){
+      var w = Math.min(1, (tt-2.1)/0.4) * Math.min(1, (4.2-tt)/0.4);
+      so = 0.9 * w * (RM ? 1 : (0.75 + 0.25*Math.sin(tt*5)));
+    }
+    stackRing.setAttribute("opacity", so);
+    stackLbl.setAttribute("opacity", so);
+
+    // lob pass line
+    if(tt > LOB.t0 && tt < LOB.t1 + 0.7){
+      var a = posAt(PLAYERS.O1.kf, LOB.t0), b = posAt(PLAYERS.O5.kf, LOB.t1);
+      passLine.setAttribute("x1", a[0]+14); passLine.setAttribute("y1", a[1]+8);
+      passLine.setAttribute("x2", b[0]);    passLine.setAttribute("y2", b[1]);
+      var fade = tt < LOB.t1 ? .85 : .85*Math.max(0,(LOB.t1+0.7-tt)/0.7);
+      passLine.setAttribute("opacity", fade);
+    } else passLine.setAttribute("opacity", 0);
+
+    // contact ripples + score flash
+    while(fxG.firstChild) fxG.removeChild(fxG.firstChild);
+    CONTACTS.forEach(function(c){
+      var dt = tt - c.t;
+      if(dt > 0 && dt < 0.65){
+        el("circle", {cx:c.x, cy:c.y, r:14+dt*70, stroke:"var(--gold-bright)",
+                      "stroke-width":3*(1-dt/0.65), opacity:(1-dt/0.65)*.9}, fxG);
+      }
+    });
+    var ds = tt - SCORE_T;
+    if(ds > 0 && ds < 0.9){
+      var k = ds/0.9;
+      el("circle", {cx:250, cy:52.5, r:10+k*55, stroke:"var(--gold-bright)",
+                    "stroke-width":4*(1-k), opacity:(1-k)}, fxG);
+      el("circle", {cx:250, cy:52.5, r:6+k*30, stroke:"var(--red)",
+                    "stroke-width":3*(1-k), opacity:(1-k)*.8}, fxG);
+    }
+  }
+
+  function updateTrails(tt){
+    ["O1","O2","O5"].forEach(function(id){
+      var pts = [];
+      var from = Math.max(0, tt-1.5);
+      for(var s=from; s<=tt; s+=0.06){
+        var p = posAt(PLAYERS[id].kf, s);
+        pts.push(p[0].toFixed(1)+","+p[1].toFixed(1));
+      }
+      trailNodes[id].setAttribute("points", pts.join(" "));
+    });
+  }
+
+  // ---------- DOM refs ----------
+  var clock = document.getElementById("clock");
+  var chip = document.getElementById("chip");
+  var pNum = document.getElementById("pNum");
+  var pName = document.getElementById("pName");
+  var pText = document.getElementById("pText");
+  var lower3 = document.getElementById("lower3");
+  var scrub = document.getElementById("scrub");
+  var overlay = document.getElementById("overlay");
+  var overlayLbl = document.getElementById("overlayLbl");
+  var playBtn = document.getElementById("playBtn");
+  var restartBtn = document.getElementById("restartBtn");
+  var slowBtn = document.getElementById("slowBtn");
+
+  // phase tick marks on the scrub bar
+  var ticks = document.getElementById("ticks");
+  PHASES.forEach(function(ph){
+    if(ph.t === 0) return;
+    var i = document.createElement("i");
+    i.style.left = (ph.t/T*100) + "%";
+    ticks.appendChild(i);
+  });
+
+  var curPhase = -1;
+  function phaseFor(tt){
+    var idx = 0;
+    for(var i=0; i<PHASES.length; i++) if(tt >= PHASES[i].t) idx = i;
+    return idx;
+  }
+
+  // ---------- render ----------
+  function render(){
+    for(var id in PLAYERS){
+      var p = posAt(PLAYERS[id].kf, t);
+      var x = p[0], y = p[1];
+      if(id === "X5" && t > 5.45 && t < 6.4 && !RM) x += 1.6*Math.sin(t*26); // fighting the pin
+      nodes[id].setAttribute("transform", "translate("+x.toFixed(2)+" "+y.toFixed(2)+")");
+    }
+    var b = ballAt(t);
+    ballG.setAttribute("transform", "translate("+b.x.toFixed(2)+" "+b.y.toFixed(2)+") scale("+b.s.toFixed(3)+")");
+    updateAnnotations(t);
+    updateTrails(t);
+
+    clock.textContent = t.toFixed(1) + "s";
+    scrub.value = Math.round(t*100);
+    scrub.style.setProperty("--pct", (t/T*100)+"%");
+
+    var ph = phaseFor(t);
+    if(ph !== curPhase){
+      curPhase = ph;
+      var P = PHASES[ph];
+      chip.textContent = P.n + " · " + P.name;
+      pNum.textContent = P.n;
+      pName.textContent = P.name;
+      pText.textContent = P.text;
+      lower3.classList.remove("swap");
+      void lower3.offsetWidth;
+      lower3.classList.add("swap");
+    }
+  }
+
+  function frame(stamp){
+    if(!playing) return;
+    if(lastStamp === null) lastStamp = stamp;
+    var dt = Math.min(0.05, (stamp-lastStamp)/1000);
+    lastStamp = stamp;
+    t += dt*speed;
+    if(t >= T){
+      t = T; playing = false; ended = true;
+      playBtn.textContent = "Play";
+      overlayLbl.textContent = "Run it back";
+      overlay.hidden = false;
+    }
+    render();
+    if(playing) requestAnimationFrame(frame);
+  }
+
+  function play(){
+    if(ended || t >= T){ t = 0; ended = false; curPhase = -1; }
+    playing = true; lastStamp = null;
+    playBtn.textContent = "Pause";
+    overlay.hidden = true;
+    requestAnimationFrame(frame);
+  }
+  function pause(){
+    playing = false;
+    playBtn.textContent = "Play";
+  }
+
+  overlay.addEventListener("click", play);
+  playBtn.addEventListener("click", function(){ playing ? pause() : play(); });
+  restartBtn.addEventListener("click", function(){
+    t = 0; ended = false; curPhase = -1;
+    overlay.hidden = true;
+    if(!playing) play(); else { lastStamp = null; }
+    render();
+  });
+  slowBtn.addEventListener("click", function(){
+    speed = (speed === 1) ? 0.5 : 1;
+    slowBtn.setAttribute("aria-pressed", speed === 0.5 ? "true" : "false");
+  });
+  scrub.addEventListener("input", function(){
+    t = scrub.value/100; ended = false;
+    if(!playing) overlay.hidden = true;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
