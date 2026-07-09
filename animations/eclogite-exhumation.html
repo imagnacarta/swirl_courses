@@ -1,0 +1,656 @@
+<title>Exhuming Eclogite — Boudin Return Flow in UHP Terranes</title>
+<style>
+  :root {
+    --ink: #1c1714;
+    --ink-soft: #4a423c;
+    --ink-faint: #7b7168;
+    --paper: #f3ede4;
+    --paper-2: #e7ded1;
+    --line: #d6cbba;
+    --accent: #a83f4a;      /* garnet */
+    --omphacite: #37543f;
+    --crust: #b7a288;
+    --coesite: #55606e;
+    --shadow: 0 1px 2px rgba(40,28,22,.08), 0 8px 30px rgba(40,28,22,.10);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: "SF Mono", "Cascadia Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #efe7db; --ink-soft: #c3b7a7; --ink-faint: #8d8175;
+      --paper: #14100d; --paper-2: #1d1712; --line: #322820;
+      --accent: #d1616b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 34px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-theme="light"] {
+    --ink: #1c1714; --ink-soft: #4a423c; --ink-faint: #7b7168;
+    --paper: #f3ede4; --paper-2: #e7ded1; --line: #d6cbba;
+    --accent: #a83f4a; --shadow: 0 1px 2px rgba(40,28,22,.08), 0 8px 30px rgba(40,28,22,.10);
+  }
+  :root[data-theme="dark"] {
+    --ink: #efe7db; --ink-soft: #c3b7a7; --ink-faint: #8d8175;
+    --paper: #14100d; --paper-2: #1d1712; --line: #322820;
+    --accent: #d1616b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 34px rgba(0,0,0,.5);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: clamp(18px, 3.5vw, 40px); }
+
+  header { margin-bottom: 20px; }
+  .eyebrow {
+    font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent); font-weight: 600; margin: 0 0 10px;
+  }
+  h1 {
+    font-family: var(--serif); font-weight: 600;
+    font-size: clamp(28px, 5vw, 46px); line-height: 1.04; letter-spacing: -.01em;
+    margin: 0 0 12px; text-wrap: balance;
+  }
+  .lede {
+    font-size: clamp(15px, 1.9vw, 18px); color: var(--ink-soft);
+    max-width: 62ch; margin: 0;
+  }
+
+  /* stepper */
+  .stepper {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    margin: 26px 0 14px;
+  }
+  .step {
+    appearance: none; border: 0; text-align: left; cursor: pointer;
+    background: transparent; color: var(--ink-faint); padding: 10px 2px 0;
+    border-top: 2px solid var(--line);
+    transition: color .3s, border-color .3s;
+    font-family: inherit;
+  }
+  .step .n { font-family: var(--mono); font-size: 11px; letter-spacing: .05em; }
+  .step .t {
+    display: block; font-size: 12.5px; font-weight: 600; margin-top: 3px;
+    color: var(--ink-soft); line-height: 1.25;
+  }
+  .step[aria-current="true"] { color: var(--accent); border-top-color: var(--accent); }
+  .step[aria-current="true"] .t { color: var(--ink); }
+  .step:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+  @media (max-width: 680px) {
+    .stepper { grid-template-columns: repeat(2, 1fr); }
+    .step:last-child { grid-column: span 2; }
+  }
+
+  /* stage */
+  .stage {
+    position: relative; background: #0f0a08; border-radius: 14px;
+    overflow: hidden; box-shadow: var(--shadow);
+    border: 1px solid rgba(0,0,0,.35);
+    aspect-ratio: 16 / 10;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .caption {
+    display: flex; gap: 14px; align-items: baseline;
+    margin: 16px 2px 0; min-height: 46px;
+  }
+  .caption .badge {
+    font-family: var(--mono); font-size: 12px; color: var(--paper);
+    background: var(--accent); border-radius: 999px; padding: 3px 10px;
+    white-space: nowrap; margin-top: 2px;
+  }
+  .caption p { margin: 0; color: var(--ink-soft); font-size: 15px; max-width: 74ch; }
+  .caption strong { color: var(--ink); font-weight: 600; }
+
+  /* controls */
+  .controls {
+    display: flex; align-items: center; gap: 14px; margin-top: 18px;
+    flex-wrap: wrap;
+  }
+  button.ctl {
+    font-family: var(--sans); font-size: 14px; font-weight: 600;
+    color: var(--paper); background: var(--ink); border: 0; cursor: pointer;
+    padding: 9px 16px; border-radius: 9px; min-width: 96px;
+    transition: transform .08s ease, opacity .2s;
+  }
+  button.ctl.ghost { background: transparent; color: var(--ink-soft); border: 1px solid var(--line); min-width: 0; }
+  button.ctl:active { transform: translateY(1px); }
+  button.ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .scrub { flex: 1 1 240px; display: flex; align-items: center; gap: 10px; min-width: 200px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .readout {
+    font-family: var(--mono); font-size: 12.5px; color: var(--ink-faint);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .speed { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-faint); }
+  .speed select {
+    font-family: var(--mono); font-size: 12px; background: var(--paper-2);
+    color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 4px 6px;
+  }
+
+  /* legend */
+  .legend {
+    margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 24px;
+  }
+  .legend .item { display: flex; gap: 11px; align-items: flex-start; }
+  .swatch { width: 22px; height: 22px; border-radius: 5px; flex: 0 0 auto; margin-top: 1px; border: 1px solid rgba(0,0,0,.2); }
+  .legend .lab { font-size: 13px; }
+  .legend .lab b { display: block; font-weight: 600; color: var(--ink); }
+  .legend .lab span { color: var(--ink-faint); font-size: 12.5px; }
+
+  footer {
+    margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line);
+    font-size: 12.5px; color: var(--ink-faint); max-width: 78ch;
+  }
+  footer b { color: var(--ink-soft); font-weight: 600; }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Ultrahigh-pressure metamorphism · Convergent margins</p>
+    <h1>The Return of the Eclogite</h1>
+    <p class="lede">Dense eclogite boudins are carried more than 100&nbsp;km down a subduction channel — then ride buoyant continental crust back to the surface. Watch the round trip.</p>
+  </header>
+
+  <div class="stepper" id="stepper" role="tablist" aria-label="Stages">
+    <button class="step" data-p="0.02"><span class="n">01</span><span class="t">Convergence</span></button>
+    <button class="step" data-p="0.22"><span class="n">02</span><span class="t">Subduction to UHP</span></button>
+    <button class="step" data-p="0.44"><span class="n">03</span><span class="t">Eclogite &amp; boudinage</span></button>
+    <button class="step" data-p="0.62"><span class="n">04</span><span class="t">Buoyant return flow</span></button>
+    <button class="step" data-p="0.90"><span class="n">05</span><span class="t">Exhumation</span></button>
+  </div>
+
+  <div class="stage">
+    <canvas id="c" aria-label="Animated cross-section of eclogite boudin exhumation"></canvas>
+  </div>
+
+  <div class="caption">
+    <span class="badge" id="badge">Stage 01</span>
+    <p id="cap"></p>
+  </div>
+
+  <div class="controls">
+    <button class="ctl" id="play">Pause</button>
+    <button class="ctl ghost" id="restart">Restart</button>
+    <div class="scrub">
+      <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Timeline">
+      <span class="readout" id="depth">0 km · 0.0 GPa</span>
+    </div>
+    <label class="speed">speed
+      <select id="speed">
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="1.75">1.75×</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="legend">
+    <div class="item"><span class="swatch" style="background:#b7a288"></span><span class="lab"><b>Felsic continental crust</b><span>Buoyant gneiss — the engine of exhumation</span></span></div>
+    <div class="item"><span class="swatch" style="background:#4a545f"></span><span class="lab"><b>Mafic layer</b><span>Former basalt / gabbro, pre-metamorphism</span></span></div>
+    <div class="item"><span class="swatch" style="background:linear-gradient(135deg,#37543f 60%,#a83f4a 60%)"></span><span class="lab"><b>Eclogite boudin</b><span>Garnet + omphacite; denser than mantle</span></span></div>
+    <div class="item"><span class="swatch" style="background:linear-gradient(#6d4436,#341a14)"></span><span class="lab"><b>Mantle</b><span>Hotter and denser with depth</span></span></div>
+  </div>
+
+  <footer>
+    <b>The paradox:</b> eclogite is denser than the mantle, so it should sink — yet we find it at the surface. The resolution is packaging. Eclogite forms as boudins <em>inside</em> low-density felsic crust; the crust's buoyancy overwhelms the negative buoyancy of the boudins, and the whole mélange flows back up the subduction channel like raisins in rising dough. Depth / pressure conversion uses a lithostatic gradient of ≈0.03&nbsp;GPa/km; coesite marks the UHP threshold near 90&nbsp;km, diamond near 120&nbsp;km. Schematic, not to scale.
+  </footer>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const seek = document.getElementById('seek');
+  const playBtn = document.getElementById('play');
+  const restartBtn = document.getElementById('restart');
+  const speedSel = document.getElementById('speed');
+  const depthOut = document.getElementById('depth');
+  const capEl = document.getElementById('cap');
+  const badgeEl = document.getElementById('badge');
+  const steps = [...document.querySelectorAll('.step')];
+
+  const MAX_KM = 150;              // yNorm 1.0 == 150 km
+  const KM_PER_GPA = 1 / 0.03;
+
+  // ---- geologic story text -------------------------------------------------
+  const stages = [
+    { at: 0.00, badge: 'Stage 01',
+      html: '<strong>Convergence.</strong> Two continental plates collide. Buoyant crust — laced with mafic (basaltic) layers — is dragged down into the subduction channel between the plates.' },
+    { at: 0.20, badge: 'Stage 02',
+      html: '<strong>Subduction to UHP.</strong> The crust descends past 90&nbsp;km. Pressure climbs above 2.7&nbsp;GPa — quartz inverts to coesite — as the package enters ultrahigh-pressure conditions.' },
+    { at: 0.42, badge: 'Stage 03',
+      html: '<strong>Eclogite &amp; boudinage.</strong> Mafic layers recrystallize to dense eclogite (garnet + omphacite). Far stronger than the enclosing gneiss, they neck and snap into isolated <em>boudins</em>.' },
+    { at: 0.60, badge: 'Stage 04',
+      html: '<strong>Buoyant return flow.</strong> The low-density felsic host is buoyant relative to the mantle. It flows back up the channel, carrying the dense eclogite boudins along for the ride.' },
+    { at: 0.88, badge: 'Stage 05',
+      html: '<strong>Exhumation.</strong> The terrane surfaces at the suture. Eclogite boudins sit exposed within gneiss — coesite in their cores recording a journey of 100+&nbsp;km down and back.' },
+  ];
+
+  // ---- subduction-channel path (normalized: x,y in 0..1, y down = depth) ----
+  const CP = [
+    [0.74, 0.015],[0.70, 0.10],[0.63, 0.26],[0.56, 0.44],
+    [0.505,0.62],[0.475,0.78],[0.455,0.875],            // hairpin bottom (~131 km)
+    [0.435,0.80],[0.415,0.62],[0.405,0.42],
+    [0.415,0.24],[0.44, 0.10],[0.47, 0.015]             // exhumed at suture
+  ];
+
+  // Catmull-Rom -> dense normalized samples
+  function buildNorm() {
+    const out = [];
+    const P = CP;
+    for (let i = 0; i < P.length - 1; i++) {
+      const p0 = P[Math.max(0, i-1)], p1 = P[i], p2 = P[i+1], p3 = P[Math.min(P.length-1, i+2)];
+      const seg = i === 0 ? 24 : 18;
+      for (let s = 0; s < seg; s++) {
+        const t = s / seg, t2 = t*t, t3 = t2*t;
+        out.push([
+          0.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),
+          0.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)
+        ]);
+      }
+    }
+    out.push(P[P.length-1].slice());
+    return out;
+  }
+  const NORM = buildNorm();
+
+  // ---- layout / pixel-space path ------------------------------------------
+  let W = 0, H = 0, dpr = 1;
+  let gutter = 66, padR = 14, padT = 24, padB = 26;
+  let PATH = [], CUM = [], TOTAL = 0;
+  const nx2px = (x) => gutter + x * (W - gutter - padR);
+  const ny2px = (y) => padT + y * (H - padT - padB);
+
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gutter = W < 520 ? 52 : 66;
+    PATH = NORM.map(([x,y]) => [nx2px(x), ny2px(y)]);
+    CUM = [0];
+    for (let i = 1; i < PATH.length; i++) {
+      const dx = PATH[i][0]-PATH[i-1][0], dy = PATH[i][1]-PATH[i-1][1];
+      CUM.push(CUM[i-1] + Math.hypot(dx, dy));
+    }
+    TOTAL = CUM[CUM.length-1];
+  }
+
+  // arc-length lookup along the pixel path, u in 0..1 -> {x,y,ang}
+  function at(u) {
+    u = Math.max(0, Math.min(1, u));
+    const target = u * TOTAL;
+    let lo = 0, hi = CUM.length - 1;
+    while (lo < hi) { const m = (lo+hi)>>1; if (CUM[m] < target) lo = m+1; else hi = m; }
+    const i = Math.max(1, lo);
+    const seg = CUM[i] - CUM[i-1] || 1;
+    const f = (target - CUM[i-1]) / seg;
+    const a = PATH[i-1], b = PATH[i];
+    return {
+      x: a[0] + (b[0]-a[0])*f,
+      y: a[1] + (b[1]-a[1])*f,
+      ang: Math.atan2(b[1]-a[1], b[0]-a[0])
+    };
+  }
+
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); };
+  const lerp = (a, b, t) => a + (b-a)*t;
+  const mix = (c1, c2, t) => c1.map((v,i) => Math.round(lerp(v, c2[i], t)));
+  const rgb = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a==null?1:a})`;
+
+  // colors
+  const C_MAFIC = [74, 84, 95];
+  const C_ECL   = [55, 84, 63];
+  const C_GARNET= [168, 63, 74];
+  const C_CRUST = [183, 162, 136];
+
+  const N_BOUD = 8;
+  const yNormAtU = (u) => at(u).y === undefined ? 0 : (at(u).y - ny2px(0)) / (ny2px(1) - ny2px(0));
+
+  // u where descending depth first reaches eclogite facies (~0.42 yNorm ≈ 63 km)
+  const U_ECL = 0.30;      // param along path (descent) ~ eclogite-in
+  const U_NECK = 0.30;     // boudinage completes around here
+
+  // boudin params as a function of global progress p
+  function boudinU(i, p) {
+    const center = 0.045 + 0.915 * p;
+    const spread = 0.020 + 0.055 * smooth(0.24, 0.52, p);
+    const off = (i - (N_BOUD-1)/2) * spread;
+    return Math.max(0, Math.min(1, center + off));
+  }
+
+  // ---- drawing -------------------------------------------------------------
+  function ribbon(idxA, idxB, halfW) {
+    // build an offset ribbon fill along PATH[idxA..idxB]
+    ctx.beginPath();
+    const L = [], R = [];
+    for (let i = idxA; i <= idxB; i++) {
+      const a = PATH[Math.max(idxA,i-1)], b = PATH[Math.min(idxB,i+1)];
+      let nx = -(b[1]-a[1]), ny = (b[0]-a[0]);
+      const len = Math.hypot(nx, ny) || 1; nx/=len; ny/=len;
+      const hw = typeof halfW === 'function' ? halfW((i-idxA)/(idxB-idxA)) : halfW;
+      L.push([PATH[i][0]+nx*hw, PATH[i][1]+ny*hw]);
+      R.push([PATH[i][0]-nx*hw, PATH[i][1]-ny*hw]);
+    }
+    ctx.moveTo(L[0][0], L[0][1]);
+    for (const p of L) ctx.lineTo(p[0], p[1]);
+    for (let i = R.length-1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+    ctx.closePath();
+  }
+
+  function draw(p) {
+    ctx.clearRect(0, 0, W, H);
+    const surfY = ny2px(0), botY = ny2px(1);
+
+    // mantle background (cool near surface, hot deep)
+    const mg = ctx.createLinearGradient(0, surfY, 0, botY);
+    mg.addColorStop(0, '#241713'); mg.addColorStop(0.45, '#3f231b');
+    mg.addColorStop(0.78, '#6d3a2a'); mg.addColorStop(1, '#8a4a31');
+    ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
+
+    // facies bands (subtle, full width)
+    const bands = [
+      [0.00, 0.20, 'rgba(85,96,110,0.10)'],   // blueschist / greenschist
+      [0.20, 0.42, 'rgba(120,120,110,0.06)'], // amphibolite–eclogite
+      [0.42, 0.60, 'rgba(55,84,63,0.16)'],    // eclogite (HP)
+      [0.60, 1.00, 'rgba(60,88,66,0.24)'],    // UHP eclogite
+    ];
+    for (const [a, b, col] of bands) {
+      ctx.fillStyle = col;
+      ctx.fillRect(gutter, ny2px(a), W-gutter-padR, ny2px(b)-ny2px(a));
+    }
+
+    // Moho-ish horizon glow near UHP threshold
+    ctx.strokeStyle = 'rgba(60,90,66,0.5)'; ctx.setLineDash([5,6]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(gutter, ny2px(0.60)); ctx.lineTo(W-padR, ny2px(0.60)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // ---- downgoing slab (thick lithospheric band along descending limb) ----
+    // descending part of PATH is indices 0 .. hairpin
+    let hairpin = 0, maxY = -1;
+    for (let i = 0; i < PATH.length; i++) if (PATH[i][1] > maxY) { maxY = PATH[i][1]; hairpin = i; }
+    const slabW = Math.min(46, (W-gutter)*0.075);
+    // offset slab to the lower-right of the descending limb
+    ctx.save();
+    ctx.beginPath();
+    const SL = [], SR = [];
+    for (let i = 0; i <= hairpin; i++) {
+      const a = PATH[Math.max(0,i-1)], b = PATH[Math.min(hairpin,i+1)];
+      let nx = -(b[1]-a[1]), ny = (b[0]-a[0]); const len = Math.hypot(nx,ny)||1; nx/=len; ny/=len;
+      // push toward +normal (right/down side of the descending slab)
+      SL.push([PATH[i][0]-nx*4,  PATH[i][1]-ny*4]);
+      SR.push([PATH[i][0]-nx*(slabW), PATH[i][1]-ny*(slabW)]);
+    }
+    ctx.moveTo(SL[0][0], SL[0][1]);
+    for (const q of SL) ctx.lineTo(q[0], q[1]);
+    for (let i = SR.length-1; i>=0; i--) ctx.lineTo(SR[i][0], SR[i][1]);
+    ctx.closePath();
+    const slabGrad = ctx.createLinearGradient(0, surfY, 0, botY);
+    slabGrad.addColorStop(0, '#2c333b'); slabGrad.addColorStop(1, '#20262d');
+    ctx.fillStyle = slabGrad; ctx.fill();
+    // thin crust veneer on top of slab
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(183,162,136,0.55)';
+    ctx.beginPath(); ctx.moveTo(SL[0][0], SL[0][1]);
+    for (const q of SL) ctx.lineTo(q[0], q[1]); ctx.stroke();
+    ctx.restore();
+
+    // ---- subduction channel / mélange conduit (contains the boudins) ------
+    ctx.save();
+    ribbon(0, PATH.length-1, (t) => lerp(20, 30, Math.sin(t*Math.PI)) * (W<520?0.7:1));
+    ctx.fillStyle = 'rgba(150,120,92,0.16)';
+    ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(183,162,136,0.18)'; ctx.stroke();
+    ctx.restore();
+
+    // ---- overriding continent (left) + subducting continent surface (right)
+    const crustG = ctx.createLinearGradient(0, surfY, 0, ny2px(0.22));
+    crustG.addColorStop(0, '#c3ad91'); crustG.addColorStop(1, '#9c8a72');
+    // left block
+    ctx.fillStyle = crustG;
+    ctx.beginPath();
+    ctx.moveTo(gutter, surfY);
+    ctx.lineTo(nx2px(0.40), surfY);
+    ctx.lineTo(nx2px(0.40), ny2px(0.12));
+    ctx.lineTo(gutter, ny2px(0.20));
+    ctx.closePath(); ctx.fill();
+    // right block (subducting side, thinned toward the trench)
+    ctx.beginPath();
+    ctx.moveTo(nx2px(0.50), surfY);
+    ctx.lineTo(W-padR, surfY);
+    ctx.lineTo(W-padR, ny2px(0.16));
+    ctx.lineTo(nx2px(0.60), ny2px(0.11));
+    ctx.closePath(); ctx.fill();
+    // gneiss banding
+    ctx.strokeStyle = 'rgba(120,100,74,0.35)'; ctx.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) {
+      const yy = surfY + (ny2px(0.20)-surfY)*k/4;
+      ctx.beginPath(); ctx.moveTo(gutter+6, yy); ctx.lineTo(nx2px(0.38), yy-3); ctx.stroke();
+    }
+
+    // exhumed terrane wedge at suture (grows late)
+    const exh = smooth(0.80, 1.0, p);
+    if (exh > 0) {
+      ctx.save(); ctx.globalAlpha = exh;
+      ctx.fillStyle = 'rgba(120,138,110,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(nx2px(0.40), surfY);
+      ctx.lineTo(nx2px(0.50), surfY);
+      ctx.lineTo(nx2px(0.455), ny2px(0.055));
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    // ---- convergence / buoyancy arrows ------------------------------------
+    const conv = 1 - smooth(0.18, 0.40, p);
+    if (conv > 0.02) {
+      ctx.save(); ctx.globalAlpha = conv * 0.9; ctx.fillStyle = '#e9d9bf';
+      arrow(nx2px(0.10), ny2px(0.055), 26, 0);          // → from left
+      arrow(nx2px(0.90), ny2px(0.055), 26, Math.PI);    // ← from right
+      ctx.restore();
+    }
+    const buoy = smooth(0.52, 0.72, p) * (1 - smooth(0.94, 1.0, p));
+    if (buoy > 0.02) {
+      ctx.save(); ctx.globalAlpha = buoy * 0.85; ctx.fillStyle = '#cf9a5f';
+      for (let k = 0; k < 3; k++) {
+        const u = 0.86 - k*0.13, q = at(u);
+        arrow(q.x, q.y, 20, -Math.PI/2);
+      }
+      ctx.restore();
+    }
+
+    // ---- boudin train ------------------------------------------------------
+    // necks between consecutive boudins (coherent layer -> boudinage)
+    for (let i = 0; i < N_BOUD-1; i++) {
+      const uA = boudinU(i, p), uB = boudinU(i+1, p);
+      const avg = (uA+uB)/2;
+      const neck = 1 - smooth(0.16, U_NECK, avg);
+      if (neck <= 0.02) continue;
+      const A = at(uA), B = at(uB);
+      const trA = smooth(U_ECL-0.03, U_ECL+0.06, uA);
+      const col = mix(C_MAFIC, C_ECL, trA);
+      ctx.strokeStyle = rgb(col, 0.85*neck);
+      ctx.lineWidth = lerp(3, 15, neck);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    }
+    // blocks
+    const sizeF = Math.min(1.15, (W-gutter)/720 + 0.45);
+    for (let i = 0; i < N_BOUD; i++) {
+      const u = boudinU(i, p);
+      const q = at(u);
+      const tr = smooth(U_ECL-0.03, U_ECL+0.07, u);          // mafic -> eclogite
+      const base = mix(C_MAFIC, C_ECL, tr);
+      const w = lerp(15, 26, ((i*7)%5)/5) * sizeF;
+      const h = lerp(11, 16, ((i*3)%4)/4) * sizeF;
+      ctx.save();
+      ctx.translate(q.x, q.y);
+      ctx.rotate(q.ang);
+      // shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      rrect(-w/2+1.5, -h/2+2.2, w, h, 3.5); ctx.fill();
+      // body
+      ctx.fillStyle = rgb(base);
+      rrect(-w/2, -h/2, w, h, 3.5); ctx.fill();
+      // garnet speckle once eclogitized
+      if (tr > 0.15) {
+        ctx.globalAlpha = tr;
+        ctx.fillStyle = rgb(C_GARNET);
+        for (let g = 0; g < 4; g++) {
+          const gx = (((i*13+g*29)%100)/100 - 0.5)*w*0.7;
+          const gy = (((i*17+g*11)%100)/100 - 0.5)*h*0.6;
+          ctx.beginPath(); ctx.arc(gx, gy, 1.4*sizeF, 0, 7); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+      // rim
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      rrect(-w/2, -h/2, w, h, 3.5); ctx.stroke();
+      ctx.restore();
+    }
+
+    // coesite crystal at the deepest boudin during UHP
+    const deepU = boudinU(Math.round((N_BOUD-1)/2), p);
+    if (deepU > 0.45 && deepU < 0.62) {
+      const q = at(deepU);
+      ctx.save(); ctx.globalAlpha = smooth(0.45,0.5,deepU)*(1-smooth(0.58,0.62,deepU));
+      ctx.strokeStyle = 'rgba(255,240,220,0.8)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(q.x, q.y, 20*sizeF, 0, 7); ctx.stroke();
+      label(q.x, q.y-26*sizeF, 'coesite', 'rgba(255,240,220,0.9)', 'center');
+      ctx.restore();
+    }
+
+    // ---- depth / pressure axis --------------------------------------------
+    axis();
+
+    // surface line + place labels
+    ctx.strokeStyle = 'rgba(240,225,200,0.55)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(gutter, surfY); ctx.lineTo(W-padR, surfY); ctx.stroke();
+    label(nx2px(0.435), surfY - 6, 'SUTURE', 'rgba(240,225,200,0.8)', 'center');
+    if (W > 520) {
+      label(nx2px(0.86), surfY - 6, 'subducting plate →', 'rgba(240,225,200,0.55)', 'center');
+      label(nx2px(0.14), surfY - 6, '← overriding plate', 'rgba(240,225,200,0.55)', 'center');
+    }
+  }
+
+  function axis() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,7,6,0.55)';
+    ctx.fillRect(0, 0, gutter-6, H);
+    ctx.textBaseline = 'middle';
+    ctx.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+    for (let km = 0; km <= MAX_KM; km += 30) {
+      const y = ny2px(km / MAX_KM);
+      ctx.strokeStyle = 'rgba(240,225,200,0.14)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(gutter-6, y); ctx.lineTo(W-padR, y); ctx.stroke();
+      ctx.fillStyle = 'rgba(240,225,200,0.75)'; ctx.textAlign = 'right';
+      ctx.fillText(km + '', gutter-10, y-6);
+      ctx.fillStyle = 'rgba(240,225,200,0.42)';
+      ctx.fillText((km/KM_PER_GPA).toFixed(1), gutter-10, y+6);
+    }
+    // header units
+    ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(240,225,200,0.5)';
+    ctx.font = '9px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+    ctx.fillText('km', 6, 9); ctx.fillText('GPa', 6, 18);
+    // UHP markers
+    marker(0.60, 'coesite-in · UHP', 'rgba(120,190,140,0.9)');
+    marker(0.80, 'diamond-in', 'rgba(230,235,240,0.85)');
+    ctx.restore();
+  }
+
+  function marker(yn, text, col) {
+    const y = ny2px(yn);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.setLineDash([2,3]);
+    ctx.beginPath(); ctx.moveTo(gutter, y); ctx.lineTo(W-padR, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = col; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    ctx.font = '10px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+    ctx.fillText(text, W-padR-4, y-2);
+    ctx.textBaseline = 'middle';
+  }
+
+  function label(x, y, text, col, align) {
+    ctx.fillStyle = col; ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '10px ' + getComputedStyle(document.body).getPropertyValue('--sans');
+    ctx.fillText(text, x, y);
+  }
+
+  function arrow(x, y, len, ang) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(-len/2, -3); ctx.lineTo(len/2-6, -3); ctx.lineTo(len/2-6, -7);
+    ctx.lineTo(len/2, 0); ctx.lineTo(len/2-6, 7); ctx.lineTo(len/2-6, 3); ctx.lineTo(-len/2, 3);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  function rrect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    ctx.closePath();
+  }
+
+  // ---- state / loop --------------------------------------------------------
+  let p = 0, playing = true, last = 0, speed = 1;
+  const DURATION = 26000; // ms for a full round trip at 1x
+
+  function currentStage(p) {
+    let s = stages[0];
+    for (const st of stages) if (p >= st.at) s = st;
+    return s;
+  }
+  function syncUI(p) {
+    seek.value = Math.round(p*1000);
+    const q = at(boudinU(Math.round((N_BOUD-1)/2), p));
+    const yn = (q.y - ny2px(0)) / (ny2px(1) - ny2px(0));
+    const km = Math.max(0, Math.round(yn * MAX_KM / 5) * 5);
+    depthOut.textContent = km + ' km · ' + (km/KM_PER_GPA).toFixed(1) + ' GPa';
+    const st = currentStage(p);
+    if (capEl.dataset.badge !== st.badge) {
+      capEl.innerHTML = st.html; badgeEl.textContent = st.badge; capEl.dataset.badge = st.badge;
+    }
+    const idx = stages.indexOf(st);
+    steps.forEach((el, i) => el.setAttribute('aria-current', i === idx ? 'true' : 'false'));
+  }
+
+  function frame(t) {
+    if (!last) last = t;
+    const dt = t - last; last = t;
+    if (playing) {
+      p += (dt / DURATION) * speed;
+      if (p >= 1) { p = 1; playing = false; playBtn.textContent = 'Replay'; }
+    }
+    draw(p); syncUI(p);
+    requestAnimationFrame(frame);
+  }
+
+  // ---- controls ------------------------------------------------------------
+  playBtn.addEventListener('click', () => {
+    if (p >= 1) { p = 0; }
+    playing = !playing;
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+  });
+  restartBtn.addEventListener('click', () => { p = 0; playing = true; playBtn.textContent = 'Pause'; });
+  seek.addEventListener('input', () => { p = +seek.value/1000; playing = false; playBtn.textContent = 'Play'; });
+  speedSel.addEventListener('change', () => { speed = +speedSel.value; });
+  steps.forEach(el => el.addEventListener('click', () => {
+    p = +el.dataset.p; playing = false; playBtn.textContent = 'Play';
+  }));
+
+  window.addEventListener('resize', resize);
+  const ro = new ResizeObserver(resize); ro.observe(canvas);
+  resize();
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    playing = false; p = 0.42; playBtn.textContent = 'Play';
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
